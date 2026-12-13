@@ -6,10 +6,10 @@ GOOSE := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down reset ps logs run-api test build check dev migrate-up migrate-down migrate-status migrate-create sqlc
+.PHONY: help env up down reset ps logs run-api test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
 
 help: ## List available commands
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 env: ## Create .env from .env.example if it does not exist
 	@test -f .env && echo ".env already exists, leaving it untouched" || (cp .env.example .env && echo "created .env from .env.example")
@@ -35,8 +35,9 @@ run-api: ## Run the Go API server with settings from .env
 test: ## Run Go tests with the race detector
 	cd backend && go test -race ./...
 
-build: ## Compile the API into backend/bin/api
+build: ## Compile the API into backend/bin/api and the frontend into frontend/dist
 	cd backend && go build -o bin/api ./cmd/api
+	cd frontend && npm run build
 
 check: ## Run format check, vet, tests and a compile check (creates no files)
 	cd backend && test -z "$$(gofmt -l .)" || (echo "these files need gofmt:" && gofmt -l . && exit 1)
@@ -44,6 +45,8 @@ check: ## Run format check, vet, tests and a compile check (creates no files)
 	cd backend && go tool sqlc diff
 	cd backend && go test -race ./...
 	cd backend && go build -o /dev/null ./cmd/api
+	cd frontend && npm run lint
+	cd frontend && npm run typecheck
 
 dev: up run-api ## Start infrastructure, then run the API
 
@@ -61,3 +64,6 @@ migrate-create: ## Create a new migration file (make migrate-create name=create_
 
 sqlc: ## Generate Go code from SQL queries
 	cd backend && go tool sqlc generate
+
+web: ## Run the frontend dev server on http://localhost:5173
+	cd frontend && npm run dev
