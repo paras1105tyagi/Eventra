@@ -8,7 +8,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-func NewRouter(logger *slog.Logger) http.Handler {
+func NewRouter(logger *slog.Logger, db Pinger) http.Handler {
 	router := chi.NewRouter()
 
 	router.Use(middleware.RequestID)
@@ -16,6 +16,7 @@ func NewRouter(logger *slog.Logger) http.Handler {
 	router.Use(middleware.Recoverer)
 
 	router.Get("/healthz", handleHealthz)
+	router.Get("/readyz", handleReadyz(logger, db))
 
 	return router
 }

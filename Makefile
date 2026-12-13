@@ -1,17 +1,15 @@
-# Eventra developer commands. Run `make help` to list them.
-
-# Load .env (if present) and export its variables to every recipe.
 -include .env
 export
 
 COMPOSE := docker compose -f infrastructure/docker-compose.yml --env-file .env
+GOOSE := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down reset ps logs
+.PHONY: help env up down reset ps logs run-api test build check dev migrate-up migrate-down migrate-status migrate-create sqlc
 
 help: ## List available commands
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 
 env: ## Create .env from .env.example if it does not exist
 	@test -f .env && echo ".env already exists, leaving it untouched" || (cp .env.example .env && echo "created .env from .env.example")
@@ -30,3 +28,36 @@ ps: ## Show infrastructure container status
 
 logs: ## Follow infrastructure logs (make logs s=postgres for one service)
 	$(COMPOSE) logs -f $(s)
+
+run-api: ## Run the Go API server with settings from .env
+	cd backend && go run ./cmd/api
+
+test: ## Run Go tests with the race detector
+	cd backend && go test -race ./...
+
+build: ## Compile the API into backend/bin/api
+	cd backend && go build -o bin/api ./cmd/api
+
+check: ## Run format check, vet, tests and a compile check (creates no files)
+	cd backend && test -z "$$(gofmt -l .)" || (echo "these files need gofmt:" && gofmt -l . && exit 1)
+	cd backend && go vet ./...
+	cd backend && go tool sqlc diff
+	cd backend && go test -race ./...
+	cd backend && go build -o /dev/null ./cmd/api
+
+dev: up run-api ## Start infrastructure, then run the API
+
+migrate-up: ## Apply all pending database migrations
+	@$(GOOSE) up
+
+migrate-down: ## Roll back the most recent migration
+	@$(GOOSE) down
+
+migrate-status: ## Show which migrations have been applied
+	@$(GOOSE) status
+
+migrate-create: ## Create a new migration file (make migrate-create name=create_users)
+	@cd backend && go tool goose -dir migrations -s create $(name) sql
+
+sqlc: ## Generate Go code from SQL queries
+	cd backend && go tool sqlc generate

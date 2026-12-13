@@ -5,7 +5,10 @@ import (
 	"testing"
 )
 
+const testDatabaseURL = "postgres://user:pass@localhost:5432/db"
+
 func TestLoadDefaults(t *testing.T) {
+	t.Setenv("DATABASE_URL", testDatabaseURL)
 	t.Setenv("APP_ENV", "")
 	t.Setenv("HTTP_ADDR", "")
 	t.Setenv("LOG_LEVEL", "")
@@ -27,6 +30,7 @@ func TestLoadDefaults(t *testing.T) {
 }
 
 func TestLoadFromEnvironment(t *testing.T) {
+	t.Setenv("DATABASE_URL", testDatabaseURL)
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("HTTP_ADDR", ":9090")
 	t.Setenv("LOG_LEVEL", "debug")
@@ -45,20 +49,26 @@ func TestLoadFromEnvironment(t *testing.T) {
 	if cfg.LogLevel != slog.LevelDebug {
 		t.Errorf("LogLevel = %v, want %v", cfg.LogLevel, slog.LevelDebug)
 	}
+	if cfg.DatabaseURL != testDatabaseURL {
+		t.Errorf("DatabaseURL = %q, want %q", cfg.DatabaseURL, testDatabaseURL)
+	}
 }
 
 func TestLoadRejectsInvalidValues(t *testing.T) {
 	tests := []struct {
-		name     string
-		appEnv   string
-		logLevel string
+		name        string
+		databaseURL string
+		appEnv      string
+		logLevel    string
 	}{
-		{name: "unknown app env", appEnv: "prod", logLevel: "info"},
-		{name: "unknown log level", appEnv: "development", logLevel: "loud"},
+		{name: "missing database url", databaseURL: "", appEnv: "development", logLevel: "info"},
+		{name: "unknown app env", databaseURL: testDatabaseURL, appEnv: "prod", logLevel: "info"},
+		{name: "unknown log level", databaseURL: testDatabaseURL, appEnv: "development", logLevel: "loud"},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", tc.databaseURL)
 			t.Setenv("APP_ENV", tc.appEnv)
 			t.Setenv("LOG_LEVEL", tc.logLevel)
 

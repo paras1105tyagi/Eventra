@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/paras1105tyagi/eventra/backend/internal/config"
+	"github.com/paras1105tyagi/eventra/backend/internal/database"
 	"github.com/paras1105tyagi/eventra/backend/internal/httpapi"
 )
 
@@ -23,9 +24,17 @@ func main() {
 
 	logger := newLogger(cfg)
 
+	pool, err := database.NewPool(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("database connection failed", "error", err)
+		os.Exit(1)
+	}
+	defer pool.Close()
+	logger.Info("connected to database")
+
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(logger),
+		Handler:           httpapi.NewRouter(logger, pool),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
