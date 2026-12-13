@@ -1,0 +1,30 @@
+# --- Secrets / local config ---
+.env
+.env.*
+!.env.example
+
+# --- Go ---
+/backend/bin/
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+
+# --- Node / frontend ---
+node_modules/
+/frontend/dist/
+/frontend/playwright-report/
+/frontend/test-results/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- Editors / OS ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+.DS_Store
+
+# --- Claude Code local settings ---
+.claude/settings.local.json
