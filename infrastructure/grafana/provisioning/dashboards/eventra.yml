@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: eventra
+    folder: Eventra
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
