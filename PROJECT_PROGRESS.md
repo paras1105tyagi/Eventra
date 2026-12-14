@@ -103,7 +103,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Unit and integration tests, including tenant isolation, idempotency and retries | Keep |
 | Playwright end-to-end | ✂️ one or two tests of the main flow |
 | Load test | ✂️ one k6 script, results in the README |
-| 90-day retention cleanup | ✂️ one scheduled delete job |
+| Retention cleanup | ✅ hourly job in the worker, 7 days by default, batched deletes |
 | Architecture diagram, ER diagram, API documentation | Keep |
 | Deployment | 🟡 free-tier demo |
 
@@ -120,3 +120,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-15 | Dashboard: auth, events, workflows, executions, API keys; executions read API |
 | 2026-12-15 | Phase 5: retries with backoff, leases, attempt history, manual retry |
 | 2026-12-15 | Demo seed for 6 companies with live traffic; stats API; platform admin; dark theme with charts |
+| 2026-12-15 | Retention job for old events and expired sessions; seed rate and webhook URL options |

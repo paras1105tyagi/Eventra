@@ -78,6 +78,17 @@ curl localhost:8080/readyz    # readiness: the database is reachable
 
 With the API and worker running, `make seed` creates six companies with workflows, API keys and events through the real API. It then keeps a demo webhook receiver running and sends one live event every 2 seconds, so the dashboards keep moving. Stop it with Ctrl+C; run it again any time.
 
+Options, passed as `make seed SEED_ARGS="..."`:
+
+| Flag | Default | Use |
+|---|---|---|
+| `-rate` | `2s` | Time between live events. Use `30s` on a shared or deployed database |
+| `-live=false` | live on | Seed only, no live traffic |
+| `-hooks` | `127.0.0.1:9090` | Address the demo webhook receiver listens on |
+| `-hooks-url` | `http://<hooks>` | URL the worker uses to reach the receiver, when they run on different hosts or containers |
+
+Old data is removed by the worker's retention job (see `EVENT_RETENTION_DAYS`), so live traffic does not grow the database forever.
+
 | Login | Password | Sees |
 |---|---|---|
 | `admin@eventra.dev` | `admin-password-123` | Platform admin: every company, read-only |
@@ -130,6 +141,7 @@ Settings are read from environment variables. For local development they live in
 | `RABBITMQ_URL` | required by the worker | RabbitMQ connection string |
 | `SMTP_HOST` / `SMTP_PORT` | `localhost` / `1025` | SMTP server the worker sends email through (Mailpit locally) |
 | `EMAIL_FROM` | `no-reply@eventra.local` | Sender address for workflow emails |
+| `EVENT_RETENTION_DAYS` | `7` | The worker deletes events older than this, with everything they produced, every hour |
 
 ## Documentation
 
