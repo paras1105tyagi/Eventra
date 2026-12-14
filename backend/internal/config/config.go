@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/mail"
 	"os"
+	"strconv"
+	"time"
 )
 
 type Config struct {
@@ -40,9 +42,10 @@ func Load() (Config, error) {
 
 type WorkerConfig struct {
 	Config
-	RabbitMQURL string
-	SMTPAddr    string
-	EmailFrom   string
+	RabbitMQURL    string
+	SMTPAddr       string
+	EmailFrom      string
+	EventRetention time.Duration
 }
 
 func LoadWorker() (WorkerConfig, error) {
@@ -66,6 +69,13 @@ func LoadWorker() (WorkerConfig, error) {
 	if err != nil || addr.Address != cfg.EmailFrom {
 		return WorkerConfig{}, fmt.Errorf("invalid EMAIL_FROM %q: must be a plain email address", cfg.EmailFrom)
 	}
+
+	rawDays := getEnv("EVENT_RETENTION_DAYS", "7")
+	days, err := strconv.Atoi(rawDays)
+	if err != nil || days < 1 || days > 3650 {
+		return WorkerConfig{}, fmt.Errorf("invalid EVENT_RETENTION_DAYS %q: must be a whole number of days between 1 and 3650", rawDays)
+	}
+	cfg.EventRetention = time.Duration(days) * 24 * time.Hour
 
 	return cfg, nil
 }

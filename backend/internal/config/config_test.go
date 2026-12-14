@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"testing"
+	"time"
 )
 
 const testDatabaseURL = "postgres://user:pass@localhost:5432/db"
@@ -86,6 +87,7 @@ func TestLoadWorker(t *testing.T) {
 	t.Setenv("SMTP_HOST", "")
 	t.Setenv("SMTP_PORT", "")
 	t.Setenv("EMAIL_FROM", "")
+	t.Setenv("EVENT_RETENTION_DAYS", "")
 
 	cfg, err := LoadWorker()
 	if err != nil {
@@ -100,6 +102,15 @@ func TestLoadWorker(t *testing.T) {
 	if cfg.DatabaseURL != testDatabaseURL {
 		t.Errorf("DatabaseURL = %q, want the base config", cfg.DatabaseURL)
 	}
+	if cfg.EventRetention != 7*24*time.Hour {
+		t.Errorf("EventRetention = %v, want 7 days by default", cfg.EventRetention)
+	}
+
+	t.Setenv("EVENT_RETENTION_DAYS", "30")
+	cfg, err = LoadWorker()
+	if err != nil || cfg.EventRetention != 30*24*time.Hour {
+		t.Errorf("LoadWorker() = %v, %v; want 30 days", cfg.EventRetention, err)
+	}
 }
 
 func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
@@ -107,10 +118,14 @@ func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
 		name        string
 		rabbitMQURL string
 		emailFrom   string
+		retention   string
 	}{
 		{name: "missing rabbitmq url", rabbitMQURL: "", emailFrom: ""},
 		{name: "email from with display name", rabbitMQURL: "amqp://localhost", emailFrom: "Eventra <a@b.com>"},
 		{name: "email from not an address", rabbitMQURL: "amqp://localhost", emailFrom: "nope"},
+		{name: "retention not a number", rabbitMQURL: "amqp://localhost", retention: "a week"},
+		{name: "retention zero", rabbitMQURL: "amqp://localhost", retention: "0"},
+		{name: "retention negative", rabbitMQURL: "amqp://localhost", retention: "-3"},
 	}
 
 	for _, tc := range tests {
@@ -118,6 +133,7 @@ func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
 			t.Setenv("DATABASE_URL", testDatabaseURL)
 			t.Setenv("RABBITMQ_URL", tc.rabbitMQURL)
 			t.Setenv("EMAIL_FROM", tc.emailFrom)
+			t.Setenv("EVENT_RETENTION_DAYS", tc.retention)
 
 			if _, err := LoadWorker(); err == nil {
 				t.Error("LoadWorker() returned no error, want one")
