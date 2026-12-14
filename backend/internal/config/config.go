@@ -40,6 +40,41 @@ func Load() (Config, error) {
 	return cfg, nil
 }
 
+type APIConfig struct {
+	Config
+	RedisURL           string
+	EventRatePerSecond float64
+	EventRateBurst     int
+}
+
+func LoadAPI() (APIConfig, error) {
+	base, err := Load()
+	if err != nil {
+		return APIConfig{}, err
+	}
+
+	cfg := APIConfig{Config: base, RedisURL: os.Getenv("REDIS_URL")}
+	if cfg.RedisURL == "" {
+		return APIConfig{}, fmt.Errorf("REDIS_URL is required")
+	}
+
+	rawRate := getEnv("EVENT_RATE_LIMIT_PER_SECOND", "20")
+	rate, err := strconv.ParseFloat(rawRate, 64)
+	if err != nil || rate <= 0 || rate > 100000 {
+		return APIConfig{}, fmt.Errorf("invalid EVENT_RATE_LIMIT_PER_SECOND %q: must be a number between 0 and 100000", rawRate)
+	}
+	cfg.EventRatePerSecond = rate
+
+	rawBurst := getEnv("EVENT_RATE_LIMIT_BURST", "100")
+	burst, err := strconv.Atoi(rawBurst)
+	if err != nil || burst < 1 || burst > 100000 {
+		return APIConfig{}, fmt.Errorf("invalid EVENT_RATE_LIMIT_BURST %q: must be a whole number between 1 and 100000", rawBurst)
+	}
+	cfg.EventRateBurst = burst
+
+	return cfg, nil
+}
+
 type WorkerConfig struct {
 	Config
 	RabbitMQURL    string

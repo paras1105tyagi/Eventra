@@ -141,3 +141,49 @@ func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadAPI(t *testing.T) {
+	t.Setenv("DATABASE_URL", testDatabaseURL)
+	t.Setenv("REDIS_URL", "redis://localhost:6379/0")
+	t.Setenv("EVENT_RATE_LIMIT_PER_SECOND", "")
+	t.Setenv("EVENT_RATE_LIMIT_BURST", "")
+
+	cfg, err := LoadAPI()
+	if err != nil {
+		t.Fatalf("LoadAPI() returned error: %v", err)
+	}
+	if cfg.EventRatePerSecond != 20 || cfg.EventRateBurst != 100 {
+		t.Errorf("defaults = %v/s burst %d, want 20/s burst 100", cfg.EventRatePerSecond, cfg.EventRateBurst)
+	}
+
+	t.Setenv("EVENT_RATE_LIMIT_PER_SECOND", "0.5")
+	t.Setenv("EVENT_RATE_LIMIT_BURST", "5")
+	cfg, err = LoadAPI()
+	if err != nil || cfg.EventRatePerSecond != 0.5 || cfg.EventRateBurst != 5 {
+		t.Errorf("LoadAPI() = %v/s burst %d, err %v; want 0.5/s burst 5", cfg.EventRatePerSecond, cfg.EventRateBurst, err)
+	}
+}
+
+func TestLoadAPIInvalid(t *testing.T) {
+	tests := []struct {
+		name  string
+		key   string
+		value string
+	}{
+		{name: "missing redis url", key: "REDIS_URL", value: ""},
+		{name: "zero rate", key: "EVENT_RATE_LIMIT_PER_SECOND", value: "0"},
+		{name: "text rate", key: "EVENT_RATE_LIMIT_PER_SECOND", value: "fast"},
+		{name: "zero burst", key: "EVENT_RATE_LIMIT_BURST", value: "0"},
+		{name: "fractional burst", key: "EVENT_RATE_LIMIT_BURST", value: "1.5"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", testDatabaseURL)
+			t.Setenv("REDIS_URL", "redis://localhost:6379/0")
+			t.Setenv(tc.key, tc.value)
+			if _, err := LoadAPI(); err == nil {
+				t.Errorf("LoadAPI() with %s=%q returned no error", tc.key, tc.value)
+			}
+		})
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/paras1105tyagi/eventra/backend/internal/actions"
 	"github.com/paras1105tyagi/eventra/backend/internal/apikeys"
@@ -21,18 +22,19 @@ import (
 	"github.com/paras1105tyagi/eventra/backend/internal/executions"
 	"github.com/paras1105tyagi/eventra/backend/internal/httpapi"
 	"github.com/paras1105tyagi/eventra/backend/internal/organizations"
+	"github.com/paras1105tyagi/eventra/backend/internal/ratelimit"
 	"github.com/paras1105tyagi/eventra/backend/internal/stats"
 	"github.com/paras1105tyagi/eventra/backend/internal/workflows"
 )
 
 func main() {
-	cfg, err := config.Load()
+	cfg, err := config.LoadAPI()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config error:", err)
 		os.Exit(1)
 	}
 
-	logger := newLogger(cfg)
+	logger := newLogger(cfg.Config)
 
 	pool, err := database.NewPool(context.Background(), cfg.DatabaseURL)
 	if err != nil {
@@ -41,6 +43,20 @@ func main() {
 	}
 	defer pool.Close()
 	logger.Info("connected to database")
+
+	redisOptions, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		logger.Error("invalid REDIS_URL", "error", err)
+		os.Exit(1)
+	}
+	redisClient := redis.NewClient(redisOptions)
+	defer redisClient.Close()
+	rule := ratelimit.Rule{PerSecond: cfg.EventRatePerSecond, Burst: cfg.EventRateBurst}
+	eventLimiter := ratelimit.NewFallback(ratelimit.NewRedis(redisClient, rule), ratelimit.NewMemory(rule), logger)
+	limitByOrg := func(r *http.Request) (string, bool) {
+		principal, ok := apikeys.PrincipalFromContext(r.Context())
+		return "events:" + principal.OrganizationID.String(), ok
+	}
 
 	authHandler := auth.NewHandler(auth.NewService(pool), logger, cfg.IsProduction())
 	apiKeyService := apikeys.NewService(pool)
@@ -68,7 +84,7 @@ func main() {
 	routes := httpapi.Routes{
 		Auth:   authHandler.Routes(),
 		Orgs:   orgRoutes,
-		Events: apikeys.RequireAPIKey(apiKeyService, logger)(eventHandler.IngestRoutes()),
+		Events: apikeys.RequireAPIKey(apiKeyService, logger)(ratelimit.Middleware(eventLimiter, logger, limitByOrg)(eventHandler.IngestRoutes())),
 		Admin:  adminRoutes,
 	}
 
@@ -86,7 +102,7 @@ func main() {
 
 	serverErr := make(chan error, 1)
 	go func() {
-		logger.Info("Eventra API listening", "addr", cfg.HTTPAddr, "env", cfg.AppEnv)
+		logger.Info("Eventra API listening", "addr", cfg.HTTPAddr, "env", cfg.AppEnv, "event_rate_per_second", cfg.EventRatePerSecond, "event_rate_burst", cfg.EventRateBurst)
 		serverErr <- server.ListenAndServe()
 	}()
 
