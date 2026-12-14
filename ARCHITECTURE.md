@@ -75,6 +75,7 @@ internal/
 ├── executions/  event processing, plus the read API for executions and action runs
 ├── httpapi/     router, health checks, request logging
 ├── httpjson/    JSON request decoding and error responses
+├── organizations/ organization rename and member list
 ├── outbox/      outbox publisher loop
 ├── queue/       RabbitMQ connection, topology, publishing with confirms
 ├── retention/   hourly cleanup of old events and expired sessions

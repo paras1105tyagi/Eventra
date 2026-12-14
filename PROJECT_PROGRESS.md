@@ -72,7 +72,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Stuck-job recovery and action timeouts | ✅ leases with `locked_until`, 30-second attempt cap |
 | Per-workflow retry policy, circuit breaker | ❌ |
 
-## Phase 6: Dashboard 🟡
+## Phase 6: Dashboard ✅
 
 | Item | Status |
 |---|---|
@@ -84,7 +84,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Analytics | ✅ live charts per organization: runs over time, success rate, runs by workflow, retry outcomes, top failing actions |
 | Platform admin dashboard | ✅ read-only, all companies: totals, runs over time, runs by company, company table |
 | Dark theme | ✅ |
-| Organization settings | ✂️ rename and list members |
+| Organization settings | ✅ owners rename the organization; everyone sees the member list |
 
 ## Phase 7: Rate limiting and observability ⏳
 
@@ -121,3 +121,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-15 | Phase 5: retries with backoff, leases, attempt history, manual retry |
 | 2026-12-15 | Demo seed for 6 companies with live traffic; stats API; platform admin; dark theme with charts |
 | 2026-12-15 | Retention job for old events and expired sessions; seed rate and webhook URL options |
+| 2026-12-15 | Phase 6 done: organization settings (rename, members) |
