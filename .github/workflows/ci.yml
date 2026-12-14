@@ -113,3 +113,97 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: eventra
+          POSTGRES_PASSWORD: eventra_ci_password
+          POSTGRES_DB: eventra
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eventra -d eventra"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: eventra
+          RABBITMQ_DEFAULT_PASS: eventra_ci_password
+          RABBITMQ_DEFAULT_VHOST: eventra
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://eventra:eventra_ci_password@localhost:5432/eventra?sslmode=disable
+      REDIS_URL: redis://localhost:6379/0
+      RABBITMQ_URL: amqp://eventra:eventra_ci_password@localhost:5672/eventra
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Apply migrations
+        working-directory: backend
+        run: go tool goose -dir migrations postgres "$DATABASE_URL" up
+
+      - name: Start API and worker
+        working-directory: backend
+        run: |
+          go build -o /tmp/api ./cmd/api
+          go build -o /tmp/worker ./cmd/worker
+          /tmp/api > /tmp/api.log 2>&1 &
+          /tmp/worker > /tmp/worker.log 2>&1 &
+          for i in $(seq 30); do curl -sf localhost:8080/readyz && break; sleep 1; done
+          curl -sf localhost:8080/readyz
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install browser
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run end-to-end tests
+        working-directory: frontend
+        run: npm run e2e
+
+      - name: Show server logs
+        if: failure()
+        run: tail -n 100 /tmp/api.log /tmp/worker.log
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report
+          retention-days: 7

@@ -6,7 +6,7 @@ GOOSE := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down reset ps logs run-api run-worker seed test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
+.PHONY: help env up down reset ps logs run-api run-worker seed test e2e build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -40,6 +40,9 @@ seed: ## Create demo data, then serve demo webhooks and live traffic (options: S
 
 test: ## Run Go tests with the race detector
 	cd backend && go test -race ./...
+
+e2e: ## Run the Playwright browser tests (needs make up, migrate-up, and the API and worker running)
+	cd frontend && npx playwright install chromium && npm run e2e
 
 build: ## Compile the API and worker into backend/bin/ and the frontend into frontend/dist
 	cd backend && go build -o bin/ ./cmd/...
