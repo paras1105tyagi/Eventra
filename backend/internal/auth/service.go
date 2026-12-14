@@ -7,6 +7,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -151,6 +152,9 @@ func validateOrganizationName(name string) error {
 	}
 	if utf8.RuneCountInString(name) > maxOrgNameLength {
 		return &ValidationError{Field: "organization_name", Message: fmt.Sprintf("must be at most %d characters", maxOrgNameLength)}
+	}
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return &ValidationError{Field: "organization_name", Message: "must not contain control characters"}
 	}
 	return nil
 }

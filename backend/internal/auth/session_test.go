@@ -60,9 +60,10 @@ func TestServiceSessions(t *testing.T) {
 	t.Run("wrong password and unknown email are indistinguishable", func(t *testing.T) {
 		_, _, errWrong := service.Login(ctx, "owner@acme.com", "wrong-password")
 		_, _, errUnknown := service.Login(ctx, "nobody@acme.com", "a-strong-password")
+		_, _, errNUL := service.Login(ctx, "owner\x00@acme.com", "a-strong-password")
 
-		if !errors.Is(errWrong, ErrInvalidCredentials) || !errors.Is(errUnknown, ErrInvalidCredentials) {
-			t.Errorf("errors = (%v, %v), want ErrInvalidCredentials for both", errWrong, errUnknown)
+		if !errors.Is(errWrong, ErrInvalidCredentials) || !errors.Is(errUnknown, ErrInvalidCredentials) || !errors.Is(errNUL, ErrInvalidCredentials) {
+			t.Errorf("errors = (%v, %v, %v), want ErrInvalidCredentials for all", errWrong, errUnknown, errNUL)
 		}
 	})
 

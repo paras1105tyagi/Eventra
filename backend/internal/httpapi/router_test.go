@@ -20,7 +20,11 @@ func (f fakePinger) Ping(ctx context.Context) error {
 
 func newTestRouter(db Pinger) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewRouter(logger, db, http.NotFoundHandler(), http.NotFoundHandler())
+	return NewRouter(logger, db, Routes{
+		Auth:   http.NotFoundHandler(),
+		Orgs:   http.NotFoundHandler(),
+		Events: http.NotFoundHandler(),
+	})
 }
 
 func TestHealthz(t *testing.T) {

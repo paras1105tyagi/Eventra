@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -26,7 +27,7 @@ const (
 
 var (
 	ErrNotFound    = errors.New("api key not found")
-	ErrInvalidName = errors.New("name must be between 1 and 100 characters")
+	ErrInvalidName = errors.New("name must be 1-100 characters with no control characters")
 )
 
 type APIKey struct {
@@ -52,7 +53,7 @@ func NewService(pool *pgxpool.Pool) *Service {
 
 func (s *Service) Create(ctx context.Context, orgID uuid.UUID, name string) (CreatedKey, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
+	if name == "" || utf8.RuneCountInString(name) > maxNameLength || strings.ContainsFunc(name, unicode.IsControl) {
 		return CreatedKey{}, ErrInvalidName
 	}
 

@@ -101,6 +101,8 @@ func TestServiceRegister(t *testing.T) {
 			{name: "long password", input: RegisterInput{Email: "a@example.com", Password: strings.Repeat("x", 129), OrganizationName: "Org"}, field: "password"},
 			{name: "blank organization", input: RegisterInput{Email: "a@example.com", Password: "a-strong-password", OrganizationName: "   "}, field: "organization_name"},
 			{name: "long organization", input: RegisterInput{Email: "a@example.com", Password: "a-strong-password", OrganizationName: strings.Repeat("o", 101)}, field: "organization_name"},
+			{name: "organization with NUL", input: RegisterInput{Email: "a@example.com", Password: "a-strong-password", OrganizationName: "Ac\x00me"}, field: "organization_name"},
+			{name: "organization with newline", input: RegisterInput{Email: "a@example.com", Password: "a-strong-password", OrganizationName: "Ac\nme"}, field: "organization_name"},
 		}
 
 		for _, tc := range tests {

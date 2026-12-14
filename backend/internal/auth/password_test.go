@@ -60,6 +60,9 @@ func TestVerifyPasswordRejectsMalformedHash(t *testing.T) {
 		{name: "bad parameters", hash: "$argon2id$v=19$m=x,t=2,p=1$c2FsdA$a2V5"},
 		{name: "bad salt encoding", hash: "$argon2id$v=19$m=19456,t=2,p=1$!!!$a2V5"},
 		{name: "empty key", hash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$"},
+		{name: "zero parallelism", hash: "$argon2id$v=19$m=19456,t=2,p=0$c2FsdA$a2V5"},
+		{name: "zero memory", hash: "$argon2id$v=19$m=0,t=2,p=1$c2FsdA$a2V5"},
+		{name: "zero iterations", hash: "$argon2id$v=19$m=19456,t=0,p=1$c2FsdA$a2V5"},
 	}
 
 	for _, tc := range tests {

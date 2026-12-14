@@ -20,6 +20,17 @@ type ApiKey struct {
 	RevokedAt      *time.Time
 }
 
+type Event struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	ApiKeyID       *uuid.UUID
+	EventName      string
+	Payload        []byte
+	IdempotencyKey *string
+	RequestHash    []byte
+	ReceivedAt     time.Time
+}
+
 type Organization struct {
 	ID        uuid.UUID
 	Name      string
@@ -32,6 +43,13 @@ type OrganizationMember struct {
 	UserID         uuid.UUID
 	Role           string
 	CreatedAt      time.Time
+}
+
+type Outbox struct {
+	ID          uuid.UUID
+	EventID     uuid.UUID
+	CreatedAt   time.Time
+	PublishedAt *time.Time
 }
 
 type Session struct {

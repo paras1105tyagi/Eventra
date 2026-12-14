@@ -72,7 +72,7 @@ func TestServiceAPIKeys(t *testing.T) {
 	})
 
 	t.Run("rejects invalid names", func(t *testing.T) {
-		for _, name := range []string{"", "   ", strings.Repeat("n", 101)} {
+		for _, name := range []string{"", "   ", strings.Repeat("n", 101), "pr\x00od", "line\nbreak"} {
 			if _, err := service.Create(ctx, orgA, name); !errors.Is(err, ErrInvalidName) {
 				t.Errorf("Create(%q) error = %v, want ErrInvalidName", name, err)
 			}
@@ -149,6 +149,34 @@ func TestServiceAPIKeys(t *testing.T) {
 	t.Run("revoking an unknown key returns not found", func(t *testing.T) {
 		if err := service.Revoke(ctx, orgA, uuid.New()); !errors.Is(err, ErrNotFound) {
 			t.Errorf("error = %v, want ErrNotFound", err)
+		}
+	})
+
+	t.Run("authenticate accepts active keys and rejects revoked or unknown ones", func(t *testing.T) {
+		created, err := service.Create(ctx, orgA, "ingest")
+		if err != nil {
+			t.Fatalf("Create() returned error: %v", err)
+		}
+
+		principal, err := service.Authenticate(ctx, created.Secret)
+		if err != nil {
+			t.Fatalf("Authenticate() returned error: %v", err)
+		}
+		if principal.OrganizationID != orgA || principal.KeyID != created.ID {
+			t.Errorf("principal = %+v, want org %v key %v", principal, orgA, created.ID)
+		}
+
+		for _, key := range []string{"eventra_unknown", "not-an-eventra-key", ""} {
+			if _, err := service.Authenticate(ctx, key); !errors.Is(err, ErrInvalidKey) {
+				t.Errorf("Authenticate(%q) error = %v, want ErrInvalidKey", key, err)
+			}
+		}
+
+		if err := service.Revoke(ctx, orgA, created.ID); err != nil {
+			t.Fatalf("Revoke() returned error: %v", err)
+		}
+		if _, err := service.Authenticate(ctx, created.Secret); !errors.Is(err, ErrInvalidKey) {
+			t.Errorf("Authenticate() after revoke error = %v, want ErrInvalidKey", err)
 		}
 	})
 }

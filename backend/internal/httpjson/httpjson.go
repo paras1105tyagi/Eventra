@@ -20,12 +20,16 @@ func (e *DecodeError) Error() string {
 }
 
 func Decode(w http.ResponseWriter, r *http.Request, dst any) error {
+	return DecodeWithLimit(w, r, dst, maxBodyBytes)
+}
+
+func DecodeWithLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		return &DecodeError{Status: http.StatusUnsupportedMediaType, Message: "Content-Type must be application/json"}
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 

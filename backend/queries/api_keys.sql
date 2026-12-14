@@ -14,3 +14,9 @@ UPDATE api_keys
 SET revoked_at = COALESCE(revoked_at, now())
 WHERE id = $1
   AND organization_id = $2;
+
+-- name: GetActiveAPIKeyByHash :one
+SELECT id, organization_id
+FROM api_keys
+WHERE key_hash = $1
+  AND revoked_at IS NULL;

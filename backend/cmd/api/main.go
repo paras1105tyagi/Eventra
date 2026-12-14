@@ -16,6 +16,7 @@ import (
 	"github.com/paras1105tyagi/eventra/backend/internal/auth"
 	"github.com/paras1105tyagi/eventra/backend/internal/config"
 	"github.com/paras1105tyagi/eventra/backend/internal/database"
+	"github.com/paras1105tyagi/eventra/backend/internal/events"
 	"github.com/paras1105tyagi/eventra/backend/internal/httpapi"
 )
 
@@ -37,15 +38,24 @@ func main() {
 	logger.Info("connected to database")
 
 	authHandler := auth.NewHandler(auth.NewService(pool), logger, cfg.IsProduction())
-	apiKeyHandler := apikeys.NewHandler(apikeys.NewService(pool), logger)
+	apiKeyService := apikeys.NewService(pool)
+	apiKeyHandler := apikeys.NewHandler(apiKeyService, logger)
+	eventHandler := events.NewHandler(events.NewService(pool), logger)
 
 	orgRoutes := chi.NewRouter()
 	orgRoutes.Use(authHandler.RequireSession, authHandler.RequireOrganizationMember)
 	orgRoutes.Mount("/api-keys", apiKeyHandler.Routes())
+	orgRoutes.Mount("/events", eventHandler.OrgRoutes())
+
+	routes := httpapi.Routes{
+		Auth:   authHandler.Routes(),
+		Orgs:   orgRoutes,
+		Events: apikeys.RequireAPIKey(apiKeyService, logger)(eventHandler.IngestRoutes()),
+	}
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(logger, pool, authHandler.Routes(), orgRoutes),
+		Handler:           httpapi.NewRouter(logger, pool, routes),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

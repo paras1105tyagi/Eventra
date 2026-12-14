@@ -71,7 +71,7 @@ func decodeHash(encodedHash string) (argonParams, []byte, []byte, error) {
 	}
 
 	var p argonParams
-	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.memory, &p.iterations, &p.parallelism); err != nil {
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.memory, &p.iterations, &p.parallelism); err != nil || p.memory == 0 || p.iterations == 0 || p.parallelism == 0 {
 		return argonParams{}, nil, nil, ErrInvalidHash
 	}
 

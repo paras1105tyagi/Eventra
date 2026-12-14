@@ -40,7 +40,7 @@ type Session struct {
 
 func (s *Service) Login(ctx context.Context, email, password string) (User, Session, error) {
 	email = strings.TrimSpace(email)
-	if email == "" || password == "" || len(password) > maxPasswordBytes {
+	if email == "" || password == "" || len(password) > maxPasswordBytes || strings.ContainsRune(email, 0) {
 		return User{}, Session{}, ErrInvalidCredentials
 	}
 
