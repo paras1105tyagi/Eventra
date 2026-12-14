@@ -33,7 +33,7 @@ func main() {
 	defer pool.Close()
 	logger.Info("connected to database")
 
-	authHandler := auth.NewHandler(auth.NewService(pool), logger)
+	authHandler := auth.NewHandler(auth.NewService(pool), logger, cfg.IsProduction())
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,

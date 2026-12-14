@@ -16,10 +16,16 @@ import (
 )
 
 type fakeService struct {
-	user User
-	org  Organization
-	err  error
-	got  RegisterInput
+	user        User
+	org         Organization
+	err         error
+	got         RegisterInput
+	session     Session
+	loginErr    error
+	authUser    User
+	authErr     error
+	memberships []Membership
+	loggedOut   []string
 }
 
 func (f *fakeService) Register(ctx context.Context, in RegisterInput) (User, Organization, error) {
@@ -27,9 +33,26 @@ func (f *fakeService) Register(ctx context.Context, in RegisterInput) (User, Org
 	return f.user, f.org, f.err
 }
 
+func (f *fakeService) Login(ctx context.Context, email, password string) (User, Session, error) {
+	return f.user, f.session, f.loginErr
+}
+
+func (f *fakeService) Authenticate(ctx context.Context, token string) (User, error) {
+	return f.authUser, f.authErr
+}
+
+func (f *fakeService) Logout(ctx context.Context, token string) error {
+	f.loggedOut = append(f.loggedOut, token)
+	return nil
+}
+
+func (f *fakeService) ListOrganizations(ctx context.Context, userID uuid.UUID) ([]Membership, error) {
+	return f.memberships, nil
+}
+
 func newTestHandler(service authService) http.Handler {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewHandler(service, logger).Routes()
+	return NewHandler(service, logger, true).Routes()
 }
 
 func postRegister(t *testing.T, handler http.Handler, contentType, body string) *httptest.ResponseRecorder {

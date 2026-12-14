@@ -24,6 +24,13 @@ type OrganizationMember struct {
 	CreatedAt      time.Time
 }
 
+type Session struct {
+	TokenHash []byte
+	UserID    uuid.UUID
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type User struct {
 	ID           uuid.UUID
 	Email        string
