@@ -24,6 +24,7 @@ func newTestRouter(db Pinger) http.Handler {
 		Auth:   http.NotFoundHandler(),
 		Orgs:   http.NotFoundHandler(),
 		Events: http.NotFoundHandler(),
+		Admin:  http.NotFoundHandler(),
 	})
 }
 

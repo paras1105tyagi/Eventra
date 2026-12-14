@@ -20,6 +20,7 @@ import (
 	"github.com/paras1105tyagi/eventra/backend/internal/events"
 	"github.com/paras1105tyagi/eventra/backend/internal/executions"
 	"github.com/paras1105tyagi/eventra/backend/internal/httpapi"
+	"github.com/paras1105tyagi/eventra/backend/internal/stats"
 	"github.com/paras1105tyagi/eventra/backend/internal/workflows"
 )
 
@@ -46,6 +47,7 @@ func main() {
 	eventHandler := events.NewHandler(events.NewService(pool), logger)
 	workflowHandler := workflows.NewHandler(workflows.NewService(pool, actions.DefaultRegistry()), logger)
 	executionHandler := executions.NewHandler(executions.NewService(pool), logger)
+	statsHandler := stats.NewHandler(stats.NewService(pool), logger)
 
 	orgRoutes := chi.NewRouter()
 	orgRoutes.Use(authHandler.RequireSession, authHandler.RequireOrganizationMember)
@@ -53,11 +55,17 @@ func main() {
 	orgRoutes.Mount("/events", eventHandler.OrgRoutes())
 	orgRoutes.Mount("/workflows", workflowHandler.Routes())
 	orgRoutes.Mount("/executions", executionHandler.Routes())
+	orgRoutes.Mount("/stats", statsHandler.OrgRoutes())
+
+	adminRoutes := chi.NewRouter()
+	adminRoutes.Use(authHandler.RequireSession, auth.RequirePlatformAdmin)
+	adminRoutes.Mount("/", statsHandler.AdminRoutes())
 
 	routes := httpapi.Routes{
 		Auth:   authHandler.Routes(),
 		Orgs:   orgRoutes,
 		Events: apikeys.RequireAPIKey(apiKeyService, logger)(eventHandler.IngestRoutes()),
+		Admin:  adminRoutes,
 	}
 
 	server := &http.Server{

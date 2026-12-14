@@ -12,6 +12,7 @@ type Routes struct {
 	Auth   http.Handler
 	Orgs   http.Handler
 	Events http.Handler
+	Admin  http.Handler
 }
 
 func NewRouter(logger *slog.Logger, db Pinger, routes Routes) http.Handler {
@@ -28,6 +29,7 @@ func NewRouter(logger *slog.Logger, db Pinger, routes Routes) http.Handler {
 		r.Mount("/auth", routes.Auth)
 		r.Mount("/orgs/{orgID}", routes.Orgs)
 		r.Mount("/events", routes.Events)
+		r.Mount("/admin", routes.Admin)
 	})
 
 	return router
