@@ -79,3 +79,49 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadWorker(t *testing.T) {
+	t.Setenv("DATABASE_URL", testDatabaseURL)
+	t.Setenv("RABBITMQ_URL", "amqp://user:pass@localhost:5672/vhost")
+	t.Setenv("SMTP_HOST", "")
+	t.Setenv("SMTP_PORT", "")
+	t.Setenv("EMAIL_FROM", "")
+
+	cfg, err := LoadWorker()
+	if err != nil {
+		t.Fatalf("LoadWorker() returned error: %v", err)
+	}
+	if cfg.SMTPAddr != "localhost:1025" {
+		t.Errorf("SMTPAddr = %q, want localhost:1025", cfg.SMTPAddr)
+	}
+	if cfg.EmailFrom != "no-reply@eventra.local" {
+		t.Errorf("EmailFrom = %q, want the default", cfg.EmailFrom)
+	}
+	if cfg.DatabaseURL != testDatabaseURL {
+		t.Errorf("DatabaseURL = %q, want the base config", cfg.DatabaseURL)
+	}
+}
+
+func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
+	tests := []struct {
+		name        string
+		rabbitMQURL string
+		emailFrom   string
+	}{
+		{name: "missing rabbitmq url", rabbitMQURL: "", emailFrom: ""},
+		{name: "email from with display name", rabbitMQURL: "amqp://localhost", emailFrom: "Eventra <a@b.com>"},
+		{name: "email from not an address", rabbitMQURL: "amqp://localhost", emailFrom: "nope"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", testDatabaseURL)
+			t.Setenv("RABBITMQ_URL", tc.rabbitMQURL)
+			t.Setenv("EMAIL_FROM", tc.emailFrom)
+
+			if _, err := LoadWorker(); err == nil {
+				t.Error("LoadWorker() returned no error, want one")
+			}
+		})
+	}
+}

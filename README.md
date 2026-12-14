@@ -57,6 +57,7 @@ Eventra/
 make up              # start Postgres, Redis, RabbitMQ and Mailpit (creates .env from .env.example)
 make migrate-up      # apply database migrations
 make run-api         # start the API on http://localhost:8080
+make run-worker      # in another terminal: publish the outbox and run workflow actions
 ```
 
 In a second terminal:
@@ -91,10 +92,11 @@ Run `make` to list every command.
 | `make reset` | Stop the containers and delete all local data |
 | `make dev` | Start the infrastructure, then run the API |
 | `make run-api` | Run the API with settings from `.env` |
+| `make run-worker` | Run the worker (outbox publisher and event consumer) |
 | `make web` | Run the frontend dev server |
 | `make test` | Run Go tests with the race detector |
 | `make check` | Formatting, vet, sqlc diff, tests, build, frontend lint and typecheck |
-| `make build` | Build the API binary and the frontend bundle |
+| `make build` | Build the API and worker binaries and the frontend bundle |
 | `make migrate-up` / `migrate-down` / `migrate-status` | Manage database migrations |
 | `make migrate-create name=...` | Create a new migration file |
 | `make sqlc` | Regenerate Go code from SQL queries |
@@ -111,6 +113,9 @@ Settings are read from environment variables. For local development they live in
 | `HTTP_ADDR` | `:8080` | Address the API listens on |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `DATABASE_URL` | required | PostgreSQL connection string |
+| `RABBITMQ_URL` | required by the worker | RabbitMQ connection string |
+| `SMTP_HOST` / `SMTP_PORT` | `localhost` / `1025` | SMTP server the worker sends email through (Mailpit locally) |
+| `EMAIL_FROM` | `no-reply@eventra.local` | Sender address for workflow emails |
 
 ## Documentation
 

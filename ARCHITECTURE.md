@@ -9,7 +9,7 @@ Eventra is a **modular monolith**: one Go codebase, split into modules with clea
 | Process | Responsibility | Status |
 |---|---|---|
 | `cmd/api` | REST API for customer applications and the dashboard | Built |
-| `cmd/worker` | Consumes RabbitMQ messages and executes workflow actions | Planned (Phase 4) |
+| `cmd/worker` | Publishes the outbox to RabbitMQ, consumes events and executes workflow actions | Built |
 
 Modules talk to each other through Go function calls and interfaces, never over the network. This keeps the system simple to run and debug while still allowing a module to be extracted later if it ever needed to scale independently.
 
@@ -34,28 +34,27 @@ RequireSession ──► RequireOrganizationMember ──► handler
 
 ### Event flow
 
-Ingestion, up to the outbox, is built. Publishing and execution are planned for Phases 4 and 5.
+Ingestion, publishing and execution are built. Retries are planned for Phase 5.
 
 ```text
 customer app
    │  POST /api/v1/events  (API key, Idempotency-Key)
    ▼
 API ── one transaction ──► events + outbox  ──► 202 Accepted
-                                     │
-                     outbox publisher (publisher confirms)
-                                     ▼
-                         RabbitMQ: event.processing
-                                     │
-                              worker: match workflows,
-                              create executions + actions
-                                     ▼
-                         RabbitMQ: action.execution
-                                     │
-                      worker pool ──► ActionExecutor registry
-                                       ├─ webhook
-                                       └─ email
-                                     │
-                       failure ──► Postgres retry schedule ──► action.retry
+                                 │
+          worker: outbox publisher (FOR UPDATE SKIP LOCKED, publisher confirms)
+                                 ▼
+                  RabbitMQ queue: eventra.events ──(fails twice)──► eventra.events.dead
+                                 │  prefetch 10, manual ack
+                                 ▼
+          worker: event consumer (10 goroutines)
+             1. load the event
+             2. match workflows: same org, enabled, not archived, active version's event_name
+             3. one transaction: executions + action_runs (idempotent per event and workflow)
+             4. run pending actions in parallel through the action registry
+                   ├─ webhook ─► POST to the customer's URL
+                   └─ email   ─► SMTP (Mailpit locally)
+             5. record each result, finish executions, ack the message
 ```
 
 ## 3. Backend structure
@@ -64,19 +63,23 @@ Code is organised **by feature (module), not by layer**. Each module is one Go p
 
 ```text
 internal/
-├── actions/     action type registry: webhook and email config validation
+├── actions/     action type registry: webhook and email validation and execution
 ├── apikeys/     organization API keys and the API-key middleware
 ├── auth/        passwords, registration, sessions, membership and owner middleware
 ├── config/      typed settings loaded and validated at startup
 ├── database/    pgx pool creation; db/ holds sqlc-generated code
 ├── events/      event ingestion, idempotency, outbox, event listing
+├── executions/  event processing: matching, executions, running actions
 ├── httpapi/     router, health checks, request logging
 ├── httpjson/    JSON request decoding and error responses
+├── outbox/      outbox publisher loop
+├── queue/       RabbitMQ connection, topology, publishing with confirms
 ├── testutil/    Testcontainers Postgres for integration tests
+├── worker/      RabbitMQ consumer: ack, requeue or dead-letter
 └── workflows/   workflows, immutable versions, rollback
 ```
 
-Planned modules: `executions`, `queue`, `scheduler`, `ratelimit`.
+Planned modules: `scheduler`, `ratelimit`.
 
 ### Layers inside a module
 
@@ -154,10 +157,17 @@ A request for an organization the user does not belong to returns 404 rather tha
 - Only owners can create, edit, enable, archive or roll back workflows; members can view them.
 - **Known gap:** webhook URLs are not checked against private or internal addresses (SSRF). A production deployment should block them when sending.
 
-### Reliability
-- **Transactional outbox:** built, see Event ingestion.
-- **At-least-once delivery (planned):** RabbitMQ may redeliver, so processing is idempotent.
-- **Retries (planned):** per-workflow policy with exponential backoff and jitter; only failed actions are retried, and every attempt is kept.
+### Worker and reliability
+- **Separate process.** `cmd/worker` runs the outbox publisher and the event consumer, so slow webhooks never affect API latency, and the two can scale independently.
+- **Outbox publisher:** every second (immediately again if a batch was full) it claims up to 100 unpublished rows with `FOR UPDATE SKIP LOCKED`, publishes each event ID with **publisher confirms**, and marks the confirmed rows published in the same transaction. `SKIP LOCKED` lets several workers share the outbox without picking the same rows. If publishing fails partway, the confirmed rows are still marked and the rest wait for the next batch.
+- **One queue, Postgres as state.** RabbitMQ carries only event IDs. Executions and action runs live in Postgres, which is the source of truth, so action-level work needs no second queue and no second outbox.
+- **Manual acknowledgements and prefetch:** a message is acked only after its event is fully processed. Prefetch 10 and 10 consumer goroutines bound the work in flight.
+- **At-least-once delivery, idempotent processing.** A crash after publishing but before marking, or after processing but before acking, delivers an event again. `UNIQUE (event_id, workflow_id)` on executions and per-action status mean a redelivery creates nothing new and only re-runs actions that never finished. Webhooks carry an `Eventra-Delivery-Id` header so receivers can drop duplicates.
+- **Failure handling:** a processing error requeues the message once; a second failure sends it to the `eventra.events.dead` dead-letter queue, so a poison message cannot loop forever. Malformed messages go straight there. A failing action (for example a webhook returning 503) is not a processing error: it is recorded on its action run and the message is acked.
+- **Webhooks:** `POST` with a 10-second timeout, redirects are not followed, any 2xx is success. Error messages drop the URL, because customer URLs can contain secrets.
+- **Email:** plain-text SMTP with a 10-second deadline; the subject is RFC 2047 encoded so non-ASCII subjects survive.
+- **Graceful shutdown:** on SIGTERM the worker stops consuming, lets in-flight events finish for up to 30 seconds, then closes connections. If the RabbitMQ connection drops, the worker exits with an error and relies on the process manager to restart it; unacked messages are redelivered.
+- **Retries (planned, Phase 5):** per-workflow policy with exponential backoff and jitter; only failed actions are retried, and every attempt is kept.
 
 ## 5. Local infrastructure
 

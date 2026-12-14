@@ -10,6 +10,19 @@ import (
 	"github.com/google/uuid"
 )
 
+type ActionRun struct {
+	ID          uuid.UUID
+	ExecutionID uuid.UUID
+	Position    int32
+	Type        string
+	Config      []byte
+	Status      string
+	Attempts    int32
+	LastError   *string
+	CreatedAt   time.Time
+	FinishedAt  *time.Time
+}
+
 type ApiKey struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID
@@ -29,6 +42,17 @@ type Event struct {
 	IdempotencyKey *string
 	RequestHash    []byte
 	ReceivedAt     time.Time
+}
+
+type Execution struct {
+	ID                uuid.UUID
+	OrganizationID    uuid.UUID
+	EventID           uuid.UUID
+	WorkflowID        uuid.UUID
+	WorkflowVersionID uuid.UUID
+	Status            string
+	CreatedAt         time.Time
+	FinishedAt        *time.Time
 }
 
 type Organization struct {

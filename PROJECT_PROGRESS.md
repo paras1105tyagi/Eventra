@@ -49,16 +49,17 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Event matching | ✂️ exact `event_name` match only |
 | Payload conditions, action templates, webhook headers, SSRF blocking | ❌ |
 
-## Phase 4: RabbitMQ and worker engine ⏳
+## Phase 4: RabbitMQ and worker engine ✅
 
-| Item | Scope |
+| Item | Status |
 |---|---|
-| Outbox publisher with publisher confirms | Keep |
-| Queues, consumers, acknowledgements, prefetch, bounded worker pools | Keep |
-| `ActionExecutor` interface and registry | Keep |
-| Webhook and email (Mailpit) executors | Keep |
+| Outbox publisher with publisher confirms | ✅ `FOR UPDATE SKIP LOCKED` batches |
+| Queues, consumers, acknowledgements, prefetch, bounded worker pools | ✅ one queue plus a dead-letter queue |
+| `ActionExecutor` interface and registry | ✅ `Execute` added to the action registry |
+| Webhook and email (Mailpit) executors | ✅ |
 | Slack and delay executors | ❌ can be added through the action registry |
-| Parallel actions, idempotent processing on redelivery | Keep |
+| Parallel actions, idempotent processing on redelivery | ✅ |
+| Webhook HMAC signing, exactly-once delivery, per-tenant queues | ❌ |
 
 ## Phase 5: Retry and recovery ⏳
 
@@ -111,3 +112,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-14 | Phase 1: registration, sessions, login, logout, `/me`, organization membership, API keys |
 | 2026-12-14 | Phase 2: event ingestion, idempotency keys, transactional outbox, event listing |
 | 2026-12-14 | Phase 3: workflows with immutable versions, rollback and action config validation |
+| 2026-12-14 | Phase 4: worker process, outbox publisher, RabbitMQ consumer, webhook and email execution |

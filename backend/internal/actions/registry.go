@@ -2,16 +2,29 @@ package actions
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 )
+
+type Delivery struct {
+	ID         uuid.UUID
+	EventID    uuid.UUID
+	EventName  string
+	Payload    json.RawMessage
+	ReceivedAt time.Time
+}
 
 type Action interface {
 	Type() string
 	ValidateConfig(raw json.RawMessage) (json.RawMessage, error)
+	Execute(ctx context.Context, config json.RawMessage, delivery Delivery) error
 }
 
 type Registry struct {
@@ -39,6 +52,14 @@ func (r *Registry) ValidateConfig(actionType string, raw json.RawMessage) (json.
 		return nil, fmt.Errorf("type must be one of: %s", strings.Join(r.types, ", "))
 	}
 	return action.ValidateConfig(raw)
+}
+
+func (r *Registry) Execute(ctx context.Context, actionType string, config json.RawMessage, delivery Delivery) error {
+	action, ok := r.actions[actionType]
+	if !ok {
+		return fmt.Errorf("unknown action type %q", actionType)
+	}
+	return action.Execute(ctx, config, delivery)
 }
 
 func decodeConfig[T any](raw json.RawMessage) (T, error) {

@@ -6,7 +6,7 @@ GOOSE := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down reset ps logs run-api test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
+.PHONY: help env up down reset ps logs run-api run-worker test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -32,11 +32,14 @@ logs: ## Follow infrastructure logs (make logs s=postgres for one service)
 run-api: ## Run the Go API server with settings from .env
 	cd backend && go run ./cmd/api
 
+run-worker: ## Run the worker (outbox publisher and event consumer) with settings from .env
+	cd backend && go run ./cmd/worker
+
 test: ## Run Go tests with the race detector
 	cd backend && go test -race ./...
 
-build: ## Compile the API into backend/bin/api and the frontend into frontend/dist
-	cd backend && go build -o bin/api ./cmd/api
+build: ## Compile the API and worker into backend/bin/ and the frontend into frontend/dist
+	cd backend && go build -o bin/ ./cmd/...
 	cd frontend && npm run build
 
 check: ## Run format check, vet, tests and a compile check (creates no files)
@@ -44,7 +47,7 @@ check: ## Run format check, vet, tests and a compile check (creates no files)
 	cd backend && go vet ./...
 	cd backend && go tool sqlc diff
 	cd backend && go test -race ./...
-	cd backend && go build -o /dev/null ./cmd/api
+	cd backend && go build ./cmd/...
 	cd frontend && npm run lint
 	cd frontend && npm run typecheck
 

@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net"
+	"net/mail"
 	"os"
 )
 
@@ -31,6 +33,38 @@ func Load() (Config, error) {
 	level := getEnv("LOG_LEVEL", "info")
 	if err := cfg.LogLevel.UnmarshalText([]byte(level)); err != nil {
 		return Config{}, fmt.Errorf("invalid LOG_LEVEL %q: %w", level, err)
+	}
+
+	return cfg, nil
+}
+
+type WorkerConfig struct {
+	Config
+	RabbitMQURL string
+	SMTPAddr    string
+	EmailFrom   string
+}
+
+func LoadWorker() (WorkerConfig, error) {
+	base, err := Load()
+	if err != nil {
+		return WorkerConfig{}, err
+	}
+
+	cfg := WorkerConfig{
+		Config:      base,
+		RabbitMQURL: os.Getenv("RABBITMQ_URL"),
+		SMTPAddr:    net.JoinHostPort(getEnv("SMTP_HOST", "localhost"), getEnv("SMTP_PORT", "1025")),
+		EmailFrom:   getEnv("EMAIL_FROM", "no-reply@eventra.local"),
+	}
+
+	if cfg.RabbitMQURL == "" {
+		return WorkerConfig{}, fmt.Errorf("RABBITMQ_URL is required")
+	}
+
+	addr, err := mail.ParseAddress(cfg.EmailFrom)
+	if err != nil || addr.Address != cfg.EmailFrom {
+		return WorkerConfig{}, fmt.Errorf("invalid EMAIL_FROM %q: must be a plain email address", cfg.EmailFrom)
 	}
 
 	return cfg, nil
