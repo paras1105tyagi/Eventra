@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/paras1105tyagi/eventra/backend/internal/auth"
 	"github.com/paras1105tyagi/eventra/backend/internal/config"
 	"github.com/paras1105tyagi/eventra/backend/internal/database"
 	"github.com/paras1105tyagi/eventra/backend/internal/httpapi"
@@ -32,9 +33,11 @@ func main() {
 	defer pool.Close()
 	logger.Info("connected to database")
 
+	authHandler := auth.NewHandler(auth.NewService(pool), logger)
+
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(logger, pool),
+		Handler:           httpapi.NewRouter(logger, pool, authHandler.Routes()),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
