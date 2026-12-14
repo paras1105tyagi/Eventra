@@ -14,6 +14,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -28,23 +29,43 @@ const (
 	adminEmail    = "admin@eventra.dev"
 	adminPassword = "admin-password-123"
 	settleLimit   = 3 * time.Minute
-	liveInterval  = 2 * time.Second
+	minRate       = 500 * time.Millisecond
 	liveKeyName   = "Live demo traffic"
 )
 
 func main() {
-	apiURL := flag.String("api", "http://localhost:8080", "Eventra API base URL")
-	hooksAddr := flag.String("hooks", "127.0.0.1:9090", "address for the demo webhook receiver")
-	live := flag.Bool("live", true, "keep sending a trickle of events so the dashboards update")
+	var opts options
+	flag.StringVar(&opts.apiURL, "api", "http://localhost:8080", "Eventra API base URL")
+	flag.StringVar(&opts.hooksAddr, "hooks", "127.0.0.1:9090", "address the demo webhook receiver listens on")
+	flag.StringVar(&opts.hooksURL, "hooks-url", "", "base URL the worker uses to reach the demo webhooks (default http://<hooks>)")
+	flag.BoolVar(&opts.live, "live", true, "keep sending live events so the dashboards update")
+	flag.DurationVar(&opts.rate, "rate", 2*time.Second, "time between live events, for example 2s or 30s")
 	flag.Parse()
 
-	if err := run(*apiURL, *hooksAddr, *live); err != nil {
+	if opts.hooksURL == "" {
+		opts.hooksURL = "http://" + opts.hooksAddr
+	}
+	if opts.rate < minRate {
+		fmt.Fprintln(os.Stderr, "seed error: -rate must be at least", minRate)
+		os.Exit(2)
+	}
+
+	if err := run(opts); err != nil {
 		fmt.Fprintln(os.Stderr, "seed error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(apiURL, hooksAddr string, live bool) error {
+type options struct {
+	apiURL    string
+	hooksAddr string
+	hooksURL  string
+	live      bool
+	rate      time.Duration
+}
+
+func run(opts options) error {
+	apiURL, hooksAddr := opts.apiURL, opts.hooksAddr
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -85,7 +106,7 @@ func run(apiURL, hooksAddr string, live bool) error {
 		return err
 	}
 
-	hooks := "http://" + hooksAddr
+	hooks := strings.TrimRight(opts.hooksURL, "/")
 	var tenants []tenant
 	sentEvents := false
 	for _, c := range companies(hooks) {
@@ -106,11 +127,11 @@ func run(apiURL, hooksAddr string, live bool) error {
 	}
 	receiver.setCRMDown(false)
 
-	if live {
-		go sendLiveTraffic(ctx, apiURL, tenants)
+	if opts.live {
+		go sendLiveTraffic(ctx, apiURL, tenants, opts.rate)
 	}
 
-	printSummary(hooksAddr, live)
+	printSummary(opts)
 
 	select {
 	case <-ctx.Done():
@@ -123,7 +144,7 @@ func run(apiURL, hooksAddr string, live bool) error {
 	}
 }
 
-func printSummary(hooksAddr string, live bool) {
+func printSummary(opts options) {
 	fmt.Println()
 	fmt.Println("Demo data is ready.")
 	fmt.Println("  Dashboard:  http://localhost:5173")
@@ -137,10 +158,10 @@ func printSummary(hooksAddr string, live bool) {
 	fmt.Println()
 	fmt.Println("The CRM webhook is back online now: as demo@eventra.dev, open a failed \"Payment alerts\"")
 	fmt.Println("execution and click \"Retry failed actions\" to show a manual retry succeeding.")
-	if live {
-		fmt.Println("Sending one live event every", liveInterval, "so the charts keep moving.")
+	if opts.live {
+		fmt.Println("Sending one live event every", opts.rate, "so the charts keep moving.")
 	}
-	fmt.Printf("Keeping the demo webhook receiver running on %s. Press Ctrl+C to stop.\n", hooksAddr)
+	fmt.Printf("Keeping the demo webhook receiver running on %s. Press Ctrl+C to stop.\n", opts.hooksAddr)
 }
 
 func createAdmin(ctx context.Context, databaseURL string) error {
@@ -581,12 +602,12 @@ func sendEvent(ctx context.Context, api *client, key string, e event) error {
 	return nil
 }
 
-func sendLiveTraffic(ctx context.Context, apiURL string, tenants []tenant) {
+func sendLiveTraffic(ctx context.Context, apiURL string, tenants []tenant, rate time.Duration) {
 	api, err := newClient(apiURL)
 	if err != nil {
 		return
 	}
-	ticker := time.NewTicker(liveInterval)
+	ticker := time.NewTicker(rate)
 	defer ticker.Stop()
 	for {
 		select {

@@ -35,8 +35,8 @@ run-api: ## Run the Go API server with settings from .env
 run-worker: ## Run the worker (outbox publisher and event consumer) with settings from .env
 	cd backend && go run ./cmd/worker
 
-seed: ## Create demo data through the running API and worker, then serve the demo webhooks
-	cd backend && go run ./cmd/seed
+seed: ## Create demo data, then serve demo webhooks and live traffic (options: SEED_ARGS="-rate 30s")
+	cd backend && go run ./cmd/seed $(SEED_ARGS)
 
 test: ## Run Go tests with the race detector
 	cd backend && go test -race ./...
