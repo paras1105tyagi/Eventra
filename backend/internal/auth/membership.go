@@ -69,3 +69,14 @@ func (h *Handler) RequireOrganizationMember(next http.Handler) http.Handler {
 func ContextWithMembership(ctx context.Context, membership Membership) context.Context {
 	return context.WithValue(ctx, membershipContextKey{}, membership)
 }
+
+func RequireOwner(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		membership, ok := MembershipFromContext(r.Context())
+		if !ok || membership.Role != RoleOwner {
+			httpjson.Error(w, http.StatusForbidden, "forbidden", "only organization owners can do this")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

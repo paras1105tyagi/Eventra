@@ -10,42 +10,50 @@ import (
 
 const maxBodyBytes = 1 << 20
 
-type DecodeError struct {
-	Status  int
-	Message string
+type decodeError struct {
+	status  int
+	message string
 }
 
-func (e *DecodeError) Error() string {
-	return e.Message
+func Decode[T any](w http.ResponseWriter, r *http.Request) (T, bool) {
+	return DecodeWithLimit[T](w, r, maxBodyBytes)
 }
 
-func Decode(w http.ResponseWriter, r *http.Request, dst any) error {
-	return DecodeWithLimit(w, r, dst, maxBodyBytes)
+func DecodeWithLimit[T any](w http.ResponseWriter, r *http.Request, limit int64) (T, bool) {
+	value, err := decode[T](w, r, limit)
+	if err != nil {
+		Error(w, err.status, "invalid_request", err.message)
+		var zero T
+		return zero, false
+	}
+	return value, true
 }
 
-func DecodeWithLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
+func decode[T any](w http.ResponseWriter, r *http.Request, limit int64) (T, *decodeError) {
+	var value T
+
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
-		return &DecodeError{Status: http.StatusUnsupportedMediaType, Message: "Content-Type must be application/json"}
+		return value, &decodeError{status: http.StatusUnsupportedMediaType, message: "Content-Type must be application/json"}
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 
-	if err := decoder.Decode(dst); err != nil {
+	if err := decoder.Decode(&value); err != nil {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
-			return &DecodeError{Status: http.StatusRequestEntityTooLarge, Message: "request body is too large"}
+			return value, &decodeError{status: http.StatusRequestEntityTooLarge, message: "request body is too large"}
 		}
-		return &DecodeError{Status: http.StatusBadRequest, Message: "request body must be a valid JSON object with known fields"}
+		return value, &decodeError{status: http.StatusBadRequest, message: "request body must be a valid JSON object with known fields"}
 	}
 
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return &DecodeError{Status: http.StatusBadRequest, Message: "request body must contain a single JSON object"}
+		return value, &decodeError{status: http.StatusBadRequest, message: "request body must contain a single JSON object"}
 	}
 
-	return nil
+	return value, nil
 }
 
 func Write(w http.ResponseWriter, status int, body any) {

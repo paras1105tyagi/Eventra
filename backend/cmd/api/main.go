@@ -12,12 +12,14 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/paras1105tyagi/eventra/backend/internal/actions"
 	"github.com/paras1105tyagi/eventra/backend/internal/apikeys"
 	"github.com/paras1105tyagi/eventra/backend/internal/auth"
 	"github.com/paras1105tyagi/eventra/backend/internal/config"
 	"github.com/paras1105tyagi/eventra/backend/internal/database"
 	"github.com/paras1105tyagi/eventra/backend/internal/events"
 	"github.com/paras1105tyagi/eventra/backend/internal/httpapi"
+	"github.com/paras1105tyagi/eventra/backend/internal/workflows"
 )
 
 func main() {
@@ -41,11 +43,13 @@ func main() {
 	apiKeyService := apikeys.NewService(pool)
 	apiKeyHandler := apikeys.NewHandler(apiKeyService, logger)
 	eventHandler := events.NewHandler(events.NewService(pool), logger)
+	workflowHandler := workflows.NewHandler(workflows.NewService(pool, actions.DefaultRegistry()), logger)
 
 	orgRoutes := chi.NewRouter()
 	orgRoutes.Use(authHandler.RequireSession, authHandler.RequireOrganizationMember)
 	orgRoutes.Mount("/api-keys", apiKeyHandler.Routes())
 	orgRoutes.Mount("/events", eventHandler.OrgRoutes())
+	orgRoutes.Mount("/workflows", workflowHandler.Routes())
 
 	routes := httpapi.Routes{
 		Auth:   authHandler.Routes(),

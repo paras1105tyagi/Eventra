@@ -50,6 +50,10 @@ func (h *Handler) Routes() http.Handler {
 
 type contextKey struct{}
 
+func ContextWithUser(ctx context.Context, user User) context.Context {
+	return context.WithValue(ctx, contextKey{}, user)
+}
+
 func UserFromContext(ctx context.Context) (User, bool) {
 	user, ok := ctx.Value(contextKey{}).(User)
 	return user, ok
@@ -75,8 +79,7 @@ func (h *Handler) RequireSession(next http.Handler) http.Handler {
 			return
 		}
 
-		ctx := context.WithValue(r.Context(), contextKey{}, user)
-		next.ServeHTTP(w, r.WithContext(ctx))
+		next.ServeHTTP(w, r.WithContext(ContextWithUser(r.Context(), user)))
 	})
 }
 
@@ -115,8 +118,8 @@ type meResponse struct {
 }
 
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
-	var req registerRequest
-	if !h.decode(w, r, &req) {
+	req, ok := httpjson.Decode[registerRequest](w, r)
+	if !ok {
 		return
 	}
 
@@ -145,8 +148,8 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
-	var req loginRequest
-	if !h.decode(w, r, &req) {
+	req, ok := httpjson.Decode[loginRequest](w, r)
+	if !ok {
 		return
 	}
 
@@ -227,21 +230,6 @@ func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
 		Secure:   h.secureCookies,
 		SameSite: http.SameSiteLaxMode,
 	})
-}
-
-func (h *Handler) decode(w http.ResponseWriter, r *http.Request, dst any) bool {
-	err := httpjson.Decode(w, r, dst)
-	if err == nil {
-		return true
-	}
-
-	var decodeErr *httpjson.DecodeError
-	if errors.As(err, &decodeErr) {
-		httpjson.Error(w, decodeErr.Status, "invalid_request", decodeErr.Message)
-		return false
-	}
-	httpjson.Error(w, http.StatusBadRequest, "invalid_request", "invalid request body")
-	return false
 }
 
 func (h *Handler) internalError(w http.ResponseWriter, msg string, err error) {

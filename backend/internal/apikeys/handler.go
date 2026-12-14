@@ -32,8 +32,8 @@ func NewHandler(service keyService, logger *slog.Logger) *Handler {
 func (h *Handler) Routes() http.Handler {
 	router := chi.NewRouter()
 	router.Get("/", h.list)
-	router.Post("/", h.create)
-	router.Delete("/{keyID}", h.revoke)
+	router.With(auth.RequireOwner).Post("/", h.create)
+	router.With(auth.RequireOwner).Delete("/{keyID}", h.revoke)
 	return router
 }
 
@@ -78,19 +78,13 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
-	membership, ok := h.requireOwner(w, r)
+	membership, ok := h.membership(w, r)
 	if !ok {
 		return
 	}
 
-	var req createRequest
-	if err := httpjson.Decode(w, r, &req); err != nil {
-		var decodeErr *httpjson.DecodeError
-		if errors.As(err, &decodeErr) {
-			httpjson.Error(w, decodeErr.Status, "invalid_request", decodeErr.Message)
-			return
-		}
-		httpjson.Error(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+	req, ok := httpjson.Decode[createRequest](w, r)
+	if !ok {
 		return
 	}
 
@@ -111,7 +105,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) revoke(w http.ResponseWriter, r *http.Request) {
-	membership, ok := h.requireOwner(w, r)
+	membership, ok := h.membership(w, r)
 	if !ok {
 		return
 	}
@@ -139,18 +133,6 @@ func (h *Handler) membership(w http.ResponseWriter, r *http.Request) (auth.Membe
 	membership, ok := auth.MembershipFromContext(r.Context())
 	if !ok {
 		h.internalError(w, "api key route called without membership in context", errors.New("missing membership"))
-		return auth.Membership{}, false
-	}
-	return membership, true
-}
-
-func (h *Handler) requireOwner(w http.ResponseWriter, r *http.Request) (auth.Membership, bool) {
-	membership, ok := h.membership(w, r)
-	if !ok {
-		return auth.Membership{}, false
-	}
-	if membership.Role != auth.RoleOwner {
-		httpjson.Error(w, http.StatusForbidden, "forbidden", "only organization owners can manage api keys")
 		return auth.Membership{}, false
 	}
 	return membership, true

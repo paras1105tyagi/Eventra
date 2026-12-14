@@ -29,23 +29,25 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | PostgreSQL Row-Level Security | ❌ documented as a future improvement |
 | Email verification, password reset | ❌ |
 
-## Phase 2: Event ingestion ⏳
+## Phase 2: Event ingestion ✅
 
-| Item | Scope |
+| Item | Status |
 |---|---|
-| `POST /api/v1/events` with API-key auth, validation, 256 KB limit | Keep |
-| Idempotency keys (same key returns the same result, different payload returns 409) | Keep |
-| Transactional outbox | Keep |
-| List and get events | Keep |
+| `POST /api/v1/events` with API-key auth, validation, 256 KB limit | ✅ |
+| Idempotency keys (same key returns the same result, different payload returns 409) | ✅ optional header |
+| Transactional outbox | ✅ |
+| List and get events | ✅ cursor pagination, `event_name` filter |
+| Batch ingestion, per-event schemas, `occurred_at`, key `last_used_at` | ❌ |
 
-## Phase 3: Workflow management ⏳
+## Phase 3: Workflow management ✅
 
-| Item | Scope |
+| Item | Status |
 |---|---|
-| Create, edit, archive, list workflows | Keep |
-| Immutable versions, history, rollback by moving the active-version pointer | Keep |
-| Workflow configuration validation | Keep |
+| Create, edit, archive, list workflows | ✅ owners write, members read |
+| Immutable versions, history, rollback by moving the active-version pointer | ✅ |
+| Workflow configuration validation | ✅ per-type action registry, 1 to 10 actions |
 | Event matching | ✂️ exact `event_name` match only |
+| Payload conditions, action templates, webhook headers, SSRF blocking | ❌ |
 
 ## Phase 4: RabbitMQ and worker engine ⏳
 
@@ -54,8 +56,8 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Outbox publisher with publisher confirms | Keep |
 | Queues, consumers, acknowledgements, prefetch, bounded worker pools | Keep |
 | `ActionExecutor` interface and registry | Keep |
-| Webhook, email (Mailpit) and delay executors | Keep |
-| Slack executor | ✂️ via Slack incoming-webhook URL |
+| Webhook and email (Mailpit) executors | Keep |
+| Slack and delay executors | ❌ can be added through the action registry |
 | Parallel actions, idempotent processing on redelivery | Keep |
 
 ## Phase 5: Retry and recovery ⏳
@@ -107,3 +109,5 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-13 | Infrastructure, Go API foundation, database layer |
 | 2026-12-14 | Frontend skeleton, CI, documentation; scope agreed |
 | 2026-12-14 | Phase 1: registration, sessions, login, logout, `/me`, organization membership, API keys |
+| 2026-12-14 | Phase 2: event ingestion, idempotency keys, transactional outbox, event listing |
+| 2026-12-14 | Phase 3: workflows with immutable versions, rollback and action config validation |

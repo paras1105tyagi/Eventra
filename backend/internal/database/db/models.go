@@ -66,3 +66,24 @@ type User struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
+
+type Workflow struct {
+	ID              uuid.UUID
+	OrganizationID  uuid.UUID
+	Name            string
+	Enabled         bool
+	ActiveVersionID *uuid.UUID
+	ArchivedAt      *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+type WorkflowVersion struct {
+	ID         uuid.UUID
+	WorkflowID uuid.UUID
+	Version    int32
+	EventName  string
+	Actions    []byte
+	CreatedBy  *uuid.UUID
+	CreatedAt  time.Time
+}

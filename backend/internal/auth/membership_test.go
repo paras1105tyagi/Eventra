@@ -57,3 +57,31 @@ func TestRequireOrganizationMember(t *testing.T) {
 		})
 	}
 }
+
+func TestRequireOwner(t *testing.T) {
+	tests := []struct {
+		name       string
+		membership *Membership
+		wantStatus int
+	}{
+		{name: "owner", membership: &Membership{Role: RoleOwner}, wantStatus: http.StatusOK},
+		{name: "member", membership: &Membership{Role: RoleMember}, wantStatus: http.StatusForbidden},
+		{name: "no membership in context", membership: nil, wantStatus: http.StatusForbidden},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			handler := RequireOwner(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			if tc.membership != nil {
+				req = req.WithContext(ContextWithMembership(req.Context(), *tc.membership))
+			}
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tc.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tc.wantStatus)
+			}
+		})
+	}
+}

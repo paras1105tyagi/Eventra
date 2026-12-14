@@ -76,14 +76,8 @@ func (h *Handler) ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req ingestRequest
-	if err := httpjson.DecodeWithLimit(w, r, &req, maxIngestBodyBytes); err != nil {
-		var decodeErr *httpjson.DecodeError
-		if errors.As(err, &decodeErr) {
-			httpjson.Error(w, decodeErr.Status, "invalid_request", decodeErr.Message)
-			return
-		}
-		httpjson.Error(w, http.StatusBadRequest, "invalid_request", "invalid request body")
+	req, ok := httpjson.DecodeWithLimit[ingestRequest](w, r, maxIngestBodyBytes)
+	if !ok {
 		return
 	}
 

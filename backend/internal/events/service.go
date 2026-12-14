@@ -182,8 +182,12 @@ func (s *Service) Get(ctx context.Context, orgID, eventID uuid.UUID) (Event, err
 	}, nil
 }
 
+func ValidEventName(name string) bool {
+	return eventNamePattern.MatchString(name)
+}
+
 func validateIngest(in IngestInput) ([]byte, error) {
-	if !eventNamePattern.MatchString(in.EventName) {
+	if !ValidEventName(in.EventName) {
 		return nil, &ValidationError{Field: "event_name", Message: "must be 1-100 characters of lowercase letters, digits, '.', '_' or '-', starting with a letter or digit"}
 	}
 

@@ -32,13 +32,15 @@ RequireSession ──► RequireOrganizationMember ──► handler
  (cookie → user, 401)   (user in org? → membership + role, 404)
 ```
 
-### Target event flow (planned)
+### Event flow
+
+Ingestion, up to the outbox, is built. Publishing and execution are planned for Phases 4 and 5.
 
 ```text
 customer app
    │  POST /api/v1/events  (API key, Idempotency-Key)
    ▼
-API ── one transaction ──► events + outbox_events  ──► 202 Accepted
+API ── one transaction ──► events + outbox  ──► 202 Accepted
                                      │
                      outbox publisher (publisher confirms)
                                      ▼
@@ -50,10 +52,8 @@ API ── one transaction ──► events + outbox_events  ──► 202 Accep
                          RabbitMQ: action.execution
                                      │
                       worker pool ──► ActionExecutor registry
-                                       ├─ WebhookExecutor
-                                       ├─ EmailExecutor
-                                       ├─ SlackExecutor
-                                       └─ DelayExecutor
+                                       ├─ webhook
+                                       └─ email
                                      │
                        failure ──► Postgres retry schedule ──► action.retry
 ```
@@ -64,16 +64,19 @@ Code is organised **by feature (module), not by layer**. Each module is one Go p
 
 ```text
 internal/
-├── apikeys/     organization API keys: create, list, revoke
-├── auth/        passwords, registration, sessions, membership middleware
+├── actions/     action type registry: webhook and email config validation
+├── apikeys/     organization API keys and the API-key middleware
+├── auth/        passwords, registration, sessions, membership and owner middleware
 ├── config/      typed settings loaded and validated at startup
 ├── database/    pgx pool creation; db/ holds sqlc-generated code
+├── events/      event ingestion, idempotency, outbox, event listing
 ├── httpapi/     router, health checks, request logging
 ├── httpjson/    JSON request decoding and error responses
-└── testutil/    Testcontainers Postgres for integration tests
+├── testutil/    Testcontainers Postgres for integration tests
+└── workflows/   workflows, immutable versions, rollback
 ```
 
-Planned modules: `events`, `workflows`, `executions`, `actions`, `queue`, `scheduler`, `ratelimit`.
+Planned modules: `executions`, `queue`, `scheduler`, `ratelimit`.
 
 ### Layers inside a module
 
@@ -132,10 +135,29 @@ Shared database and shared tables, with an `organization_id` column on every ten
 
 A request for an organization the user does not belong to returns 404 rather than 403, so it does not reveal that the organization exists. Tests show one organization cannot list or revoke another's API keys. PostgreSQL Row-Level Security is a possible future improvement.
 
-### Reliability (planned)
-- **Transactional outbox:** an event and its outbox record are written in the same transaction, so an accepted event is never lost even if RabbitMQ is down.
-- **At-least-once delivery:** RabbitMQ may redeliver, so processing is idempotent.
-- **Retries:** per-workflow policy with exponential backoff and jitter; only failed actions are retried, and every attempt is kept.
+### Event ingestion
+- Customers send `POST /api/v1/events` with `Authorization: Bearer <api key>`. The organization comes from the key, never from the request body.
+- `event_name` must match `^[a-z0-9][a-z0-9._-]{0,99}$`; `payload` must be a JSON object. The whole body is limited to 256 KB.
+- The payload is kept as raw JSON (`json.RawMessage`) and stored as JSONB, so numbers are never re-encoded or rounded.
+- **Idempotency:** an optional `Idempotency-Key` header (printable ASCII, up to 255 characters). A unique `(organization_id, idempotency_key)` constraint and `INSERT ... ON CONFLICT DO NOTHING` let Postgres guarantee one event per key, even for concurrent retries. A SHA-256 hash of the event name and compacted payload is stored, so a retry with the same request returns the original event (200), and the same key with a different request returns 409. A new event returns 202.
+- **Transactional outbox:** the event and its `outbox` row are written in one transaction, so an accepted event can never be lost before it is published. A partial index on unpublished rows keeps the publisher's lookup fast.
+- **Listing:** cursor pagination (`id < cursor`, newest first). UUIDv7 IDs are time-ordered, so the cursor is just the last ID. The list omits payloads; one event is fetched with its payload by ID.
+
+### Workflows
+- A workflow says: when an event with this exact `event_name` arrives, run these actions (1 to 10, webhook or email).
+- **Immutable versions:** `workflows` holds the name, the enabled flag and a pointer to the active version. Every edit inserts a new `workflow_versions` row with the trigger and actions, and moves the pointer. Old versions never change, so executions can record exactly which version ran, and an edit during a retry cannot change what is being retried.
+- **Rollback** moves the pointer back to an older version. The next edit still gets the next number.
+- **Concurrent edits** lock the workflow row (`SELECT ... FOR UPDATE`), so version numbers are unique and consecutive.
+- A composite foreign key `(id, active_version_id) → workflow_versions (workflow_id, id)` stops a workflow from pointing at another workflow's version.
+- **Archive** instead of delete: an archived workflow is hidden and never runs, but its versions stay for execution history.
+- **Action registry:** each action type validates and normalizes its own config behind an `Action` interface. Phase 4 adds execution to the same types, so a new action type is one new file.
+- Only owners can create, edit, enable, archive or roll back workflows; members can view them.
+- **Known gap:** webhook URLs are not checked against private or internal addresses (SSRF). A production deployment should block them when sending.
+
+### Reliability
+- **Transactional outbox:** built, see Event ingestion.
+- **At-least-once delivery (planned):** RabbitMQ may redeliver, so processing is idempotent.
+- **Retries (planned):** per-workflow policy with exponential backoff and jitter; only failed actions are retried, and every attempt is kept.
 
 ## 5. Local infrastructure
 
