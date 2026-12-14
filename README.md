@@ -94,6 +94,7 @@ Run `make` to list every command.
 | `make dev` | Start the infrastructure, then run the API |
 | `make run-api` | Run the API with settings from `.env` |
 | `make run-worker` | Run the worker (outbox publisher and event consumer) |
+| `make seed` | Create demo data (login `demo@eventra.dev` / `demo-password-123`) through the running API and worker |
 | `make web` | Run the frontend dev server |
 | `make test` | Run Go tests with the race detector |
 | `make check` | Formatting, vet, sqlc diff, tests, build, frontend lint and typecheck |

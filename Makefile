@@ -6,7 +6,7 @@ GOOSE := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down reset ps logs run-api run-worker test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
+.PHONY: help env up down reset ps logs run-api run-worker seed test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -34,6 +34,9 @@ run-api: ## Run the Go API server with settings from .env
 
 run-worker: ## Run the worker (outbox publisher and event consumer) with settings from .env
 	cd backend && go run ./cmd/worker
+
+seed: ## Create demo data through the running API and worker, then serve the demo webhooks
+	cd backend && go run ./cmd/seed
 
 test: ## Run Go tests with the race detector
 	cd backend && go test -race ./...
