@@ -12,30 +12,89 @@ import (
 	"github.com/google/uuid"
 )
 
-const completeActionRun = `-- name: CompleteActionRun :exec
-UPDATE action_runs
-SET status = $2,
-    attempts = attempts + 1,
-    last_error = $3,
-    finished_at = now()
-WHERE id = $1
-  AND status = 'pending'
+const claimActionRuns = `-- name: ClaimActionRuns :many
+WITH due AS (
+    SELECT ar.id, ar.status AS previous_status
+    FROM action_runs ar
+    JOIN executions e ON e.id = ar.execution_id
+    WHERE ((ar.status = 'pending' AND ar.next_attempt_at <= now())
+        OR (ar.status = 'running' AND ar.locked_until < now()))
+      AND ($1::uuid IS NULL OR e.event_id = $1)
+    ORDER BY ar.next_attempt_at, ar.id
+    LIMIT $2
+    FOR UPDATE OF ar SKIP LOCKED
+),
+claimed AS (
+    UPDATE action_runs ar
+    SET status = 'running',
+        attempts = CASE WHEN due.previous_status = 'running' THEN ar.attempts ELSE ar.attempts + 1 END,
+        locked_until = now() + make_interval(secs => $3::float8)
+    FROM due
+    WHERE ar.id = due.id
+    RETURNING ar.id, ar.execution_id, ar.type, ar.config, ar.attempts, ar.max_attempts, due.previous_status
+)
+SELECT c.id, c.execution_id, c.type, c.config, c.attempts, c.max_attempts, c.previous_status,
+       ev.id AS event_id, ev.event_name, ev.payload, ev.received_at
+FROM claimed c
+JOIN executions e ON e.id = c.execution_id
+JOIN events ev ON ev.id = e.event_id
 `
 
-type CompleteActionRunParams struct {
-	ID        uuid.UUID
-	Status    string
-	LastError *string
+type ClaimActionRunsParams struct {
+	EventID      *uuid.UUID
+	RowLimit     int32
+	LeaseSeconds float64
 }
 
-func (q *Queries) CompleteActionRun(ctx context.Context, arg CompleteActionRunParams) error {
-	_, err := q.db.Exec(ctx, completeActionRun, arg.ID, arg.Status, arg.LastError)
-	return err
+type ClaimActionRunsRow struct {
+	ID             uuid.UUID
+	ExecutionID    uuid.UUID
+	Type           string
+	Config         []byte
+	Attempts       int32
+	MaxAttempts    int32
+	PreviousStatus string
+	EventID        uuid.UUID
+	EventName      string
+	Payload        []byte
+	ReceivedAt     time.Time
+}
+
+func (q *Queries) ClaimActionRuns(ctx context.Context, arg ClaimActionRunsParams) ([]ClaimActionRunsRow, error) {
+	rows, err := q.db.Query(ctx, claimActionRuns, arg.EventID, arg.RowLimit, arg.LeaseSeconds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimActionRunsRow
+	for rows.Next() {
+		var i ClaimActionRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ExecutionID,
+			&i.Type,
+			&i.Config,
+			&i.Attempts,
+			&i.MaxAttempts,
+			&i.PreviousStatus,
+			&i.EventID,
+			&i.EventName,
+			&i.Payload,
+			&i.ReceivedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const createActionRun = `-- name: CreateActionRun :exec
-INSERT INTO action_runs (execution_id, position, type, config)
-VALUES ($1, $2, $3, $4)
+INSERT INTO action_runs (execution_id, position, type, config, max_attempts)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type CreateActionRunParams struct {
@@ -43,6 +102,7 @@ type CreateActionRunParams struct {
 	Position    int32
 	Type        string
 	Config      []byte
+	MaxAttempts int32
 }
 
 func (q *Queries) CreateActionRun(ctx context.Context, arg CreateActionRunParams) error {
@@ -51,6 +111,7 @@ func (q *Queries) CreateActionRun(ctx context.Context, arg CreateActionRunParams
 		arg.Position,
 		arg.Type,
 		arg.Config,
+		arg.MaxAttempts,
 	)
 	return err
 }
@@ -81,20 +142,51 @@ func (q *Queries) CreateExecution(ctx context.Context, arg CreateExecutionParams
 	return id, err
 }
 
-const finishExecutions = `-- name: FinishExecutions :exec
+const finishActionRun = `-- name: FinishActionRun :execrows
+UPDATE action_runs
+SET status = $1,
+    last_error = $2,
+    locked_until = NULL,
+    finished_at = now()
+WHERE id = $3
+  AND status = 'running'
+  AND attempts = $4
+`
+
+type FinishActionRunParams struct {
+	Status    string
+	LastError *string
+	ID        uuid.UUID
+	Attempt   int32
+}
+
+func (q *Queries) FinishActionRun(ctx context.Context, arg FinishActionRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishActionRun,
+		arg.Status,
+		arg.LastError,
+		arg.ID,
+		arg.Attempt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const finishExecution = `-- name: FinishExecution :exec
 UPDATE executions e
 SET status = CASE
         WHEN EXISTS (SELECT 1 FROM action_runs ar WHERE ar.execution_id = e.id AND ar.status = 'failed') THEN 'failed'
         ELSE 'succeeded'
     END,
     finished_at = now()
-WHERE e.event_id = $1
+WHERE e.id = $1
   AND e.status = 'running'
-  AND NOT EXISTS (SELECT 1 FROM action_runs ar WHERE ar.execution_id = e.id AND ar.status = 'pending')
+  AND NOT EXISTS (SELECT 1 FROM action_runs ar WHERE ar.execution_id = e.id AND ar.status IN ('pending', 'running'))
 `
 
-func (q *Queries) FinishExecutions(ctx context.Context, eventID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, finishExecutions, eventID)
+func (q *Queries) FinishExecution(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, finishExecution, id)
 	return err
 }
 
@@ -170,23 +262,69 @@ func (q *Queries) GetExecution(ctx context.Context, arg GetExecutionParams) (Get
 	return i, err
 }
 
+const listActionAttempts = `-- name: ListActionAttempts :many
+SELECT at.action_run_id, at.attempt, at.status, at.error, at.started_at, at.finished_at
+FROM action_attempts at
+JOIN action_runs ar ON ar.id = at.action_run_id
+WHERE ar.execution_id = $1
+ORDER BY at.action_run_id, at.attempt
+`
+
+type ListActionAttemptsRow struct {
+	ActionRunID uuid.UUID
+	Attempt     int32
+	Status      string
+	Error       *string
+	StartedAt   time.Time
+	FinishedAt  time.Time
+}
+
+func (q *Queries) ListActionAttempts(ctx context.Context, executionID uuid.UUID) ([]ListActionAttemptsRow, error) {
+	rows, err := q.db.Query(ctx, listActionAttempts, executionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActionAttemptsRow
+	for rows.Next() {
+		var i ListActionAttemptsRow
+		if err := rows.Scan(
+			&i.ActionRunID,
+			&i.Attempt,
+			&i.Status,
+			&i.Error,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActionRuns = `-- name: ListActionRuns :many
-SELECT id, position, type, config, status, attempts, last_error, created_at, finished_at
+SELECT id, position, type, config, status, attempts, max_attempts, next_attempt_at, last_error, created_at, finished_at
 FROM action_runs
 WHERE execution_id = $1
 ORDER BY position
 `
 
 type ListActionRunsRow struct {
-	ID         uuid.UUID
-	Position   int32
-	Type       string
-	Config     []byte
-	Status     string
-	Attempts   int32
-	LastError  *string
-	CreatedAt  time.Time
-	FinishedAt *time.Time
+	ID            uuid.UUID
+	Position      int32
+	Type          string
+	Config        []byte
+	Status        string
+	Attempts      int32
+	MaxAttempts   int32
+	NextAttemptAt time.Time
+	LastError     *string
+	CreatedAt     time.Time
+	FinishedAt    *time.Time
 }
 
 func (q *Queries) ListActionRuns(ctx context.Context, executionID uuid.UUID) ([]ListActionRunsRow, error) {
@@ -205,6 +343,8 @@ func (q *Queries) ListActionRuns(ctx context.Context, executionID uuid.UUID) ([]
 			&i.Config,
 			&i.Status,
 			&i.Attempts,
+			&i.MaxAttempts,
+			&i.NextAttemptAt,
 			&i.LastError,
 			&i.CreatedAt,
 			&i.FinishedAt,
@@ -290,39 +430,24 @@ func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) 
 	return items, nil
 }
 
-const listPendingActionRuns = `-- name: ListPendingActionRuns :many
-SELECT ar.id, ar.type, ar.config
-FROM action_runs ar
-JOIN executions e ON e.id = ar.execution_id
-WHERE e.event_id = $1
-  AND ar.status = 'pending'
-ORDER BY ar.execution_id, ar.position
+const lockExecution = `-- name: LockExecution :one
+SELECT status
+FROM executions
+WHERE organization_id = $1
+  AND id = $2
+FOR UPDATE
 `
 
-type ListPendingActionRunsRow struct {
-	ID     uuid.UUID
-	Type   string
-	Config []byte
+type LockExecutionParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
 }
 
-func (q *Queries) ListPendingActionRuns(ctx context.Context, eventID uuid.UUID) ([]ListPendingActionRunsRow, error) {
-	rows, err := q.db.Query(ctx, listPendingActionRuns, eventID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListPendingActionRunsRow
-	for rows.Next() {
-		var i ListPendingActionRunsRow
-		if err := rows.Scan(&i.ID, &i.Type, &i.Config); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) LockExecution(ctx context.Context, arg LockExecutionParams) (string, error) {
+	row := q.db.QueryRow(ctx, lockExecution, arg.OrganizationID, arg.ID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const matchWorkflows = `-- name: MatchWorkflows :many
@@ -365,4 +490,94 @@ func (q *Queries) MatchWorkflows(ctx context.Context, arg MatchWorkflowsParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordAttempt = `-- name: RecordAttempt :exec
+INSERT INTO action_attempts (action_run_id, attempt, status, error, started_at)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type RecordAttemptParams struct {
+	ActionRunID uuid.UUID
+	Attempt     int32
+	Status      string
+	Error       *string
+	StartedAt   time.Time
+}
+
+func (q *Queries) RecordAttempt(ctx context.Context, arg RecordAttemptParams) error {
+	_, err := q.db.Exec(ctx, recordAttempt,
+		arg.ActionRunID,
+		arg.Attempt,
+		arg.Status,
+		arg.Error,
+		arg.StartedAt,
+	)
+	return err
+}
+
+const reopenExecution = `-- name: ReopenExecution :exec
+UPDATE executions
+SET status = 'running',
+    finished_at = NULL
+WHERE id = $1
+`
+
+func (q *Queries) ReopenExecution(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, reopenExecution, id)
+	return err
+}
+
+const resetFailedActionRuns = `-- name: ResetFailedActionRuns :execrows
+UPDATE action_runs
+SET status = 'pending',
+    next_attempt_at = now(),
+    max_attempts = attempts + $1::integer,
+    finished_at = NULL
+WHERE execution_id = $2
+  AND status = 'failed'
+`
+
+type ResetFailedActionRunsParams struct {
+	ExtraAttempts int32
+	ExecutionID   uuid.UUID
+}
+
+func (q *Queries) ResetFailedActionRuns(ctx context.Context, arg ResetFailedActionRunsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resetFailedActionRuns, arg.ExtraAttempts, arg.ExecutionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const scheduleRetry = `-- name: ScheduleRetry :execrows
+UPDATE action_runs
+SET status = 'pending',
+    last_error = $1,
+    locked_until = NULL,
+    next_attempt_at = now() + make_interval(secs => $2::float8)
+WHERE id = $3
+  AND status = 'running'
+  AND attempts = $4
+`
+
+type ScheduleRetryParams struct {
+	LastError    *string
+	DelaySeconds float64
+	ID           uuid.UUID
+	Attempt      int32
+}
+
+func (q *Queries) ScheduleRetry(ctx context.Context, arg ScheduleRetryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, scheduleRetry,
+		arg.LastError,
+		arg.DelaySeconds,
+		arg.ID,
+		arg.Attempt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

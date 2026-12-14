@@ -61,15 +61,16 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Parallel actions, idempotent processing on redelivery | ✅ |
 | Webhook HMAC signing, exactly-once delivery, per-tenant queues | ❌ |
 
-## Phase 5: Retry and recovery ⏳
+## Phase 5: Retry and recovery ✅
 
-| Item | Scope |
+| Item | Status |
 |---|---|
-| Retry policy: exponential backoff, jitter, max attempts | Keep |
-| PostgreSQL-based retry scheduler | Keep |
-| Attempt history; successful actions never re-run | Keep |
-| Manual retry, dead-letter handling | Keep |
-| Stuck-job recovery and action timeouts | ✂️ one recovery loop for actions stuck in `running` |
+| Retry policy: exponential backoff, jitter, max attempts | ✅ fixed policy: 5 attempts, 2s to 16s with jitter |
+| PostgreSQL-based retry scheduler | ✅ `next_attempt_at` and a retry loop in the worker |
+| Attempt history; successful actions never re-run | ✅ `action_attempts` table |
+| Manual retry, dead-letter handling | ✅ owner-only retry endpoint; dead-letter queue kept for poison messages |
+| Stuck-job recovery and action timeouts | ✅ leases with `locked_until`, 30-second attempt cap |
+| Per-workflow retry policy, circuit breaker | ❌ |
 
 ## Phase 6: Dashboard 🟡
 
@@ -79,7 +80,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | API key management, event explorer | ✅ |
 | Workflow list, editor, version history | ✅ form-based editor with rollback |
 | Executions, action status | ✅ live updates while running |
-| Attempt history, manual retry | ⏳ with Phase 5 |
+| Attempt history, manual retry | ✅ |
 | Analytics | ✂️ a few counts and one chart |
 | Organization settings | ✂️ rename and list members |
 
@@ -115,3 +116,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-14 | Phase 3: workflows with immutable versions, rollback and action config validation |
 | 2026-12-14 | Phase 4: worker process, outbox publisher, RabbitMQ consumer, webhook and email execution |
 | 2026-12-15 | Dashboard: auth, events, workflows, executions, API keys; executions read API |
+| 2026-12-15 | Phase 5: retries with backoff, leases, attempt history, manual retry |

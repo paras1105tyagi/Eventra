@@ -14,9 +14,10 @@ import (
 	"github.com/paras1105tyagi/eventra/backend/internal/database/db"
 )
 
-const StatusRunning = "running"
-
-var ErrNotFound = errors.New("execution not found")
+var (
+	ErrNotFound     = errors.New("execution not found")
+	ErrNotRetryable = errors.New("only failed executions can be retried")
+)
 
 type Execution struct {
 	ID              uuid.UUID
@@ -32,15 +33,26 @@ type Execution struct {
 }
 
 type ActionRun struct {
-	ID         uuid.UUID
-	Position   int
-	Type       string
-	Config     json.RawMessage
+	ID            uuid.UUID
+	Position      int
+	Type          string
+	Config        json.RawMessage
+	Status        string
+	Attempts      int
+	MaxAttempts   int
+	NextAttemptAt time.Time
+	LastError     *string
+	CreatedAt     time.Time
+	FinishedAt    *time.Time
+	History       []Attempt
+}
+
+type Attempt struct {
+	Number     int
 	Status     string
-	Attempts   int
-	LastError  *string
-	CreatedAt  time.Time
-	FinishedAt *time.Time
+	Error      *string
+	StartedAt  time.Time
+	FinishedAt time.Time
 }
 
 type ListParams struct {
@@ -102,22 +114,81 @@ func (s *Service) Get(ctx context.Context, orgID, executionID uuid.UUID) (Execut
 		return Execution{}, fmt.Errorf("list action runs: %w", err)
 	}
 
+	attempts, err := queries.ListActionAttempts(ctx, executionID)
+	if err != nil {
+		return Execution{}, fmt.Errorf("list action attempts: %w", err)
+	}
+	history := make(map[uuid.UUID][]Attempt, len(runs))
+	for _, a := range attempts {
+		history[a.ActionRunID] = append(history[a.ActionRunID], Attempt{
+			Number:     int(a.Attempt),
+			Status:     a.Status,
+			Error:      a.Error,
+			StartedAt:  a.StartedAt,
+			FinishedAt: a.FinishedAt,
+		})
+	}
+
 	execution := toExecution(row)
 	execution.ActionRuns = make([]ActionRun, 0, len(runs))
 	for _, run := range runs {
 		execution.ActionRuns = append(execution.ActionRuns, ActionRun{
-			ID:         run.ID,
-			Position:   int(run.Position),
-			Type:       run.Type,
-			Config:     run.Config,
-			Status:     run.Status,
-			Attempts:   int(run.Attempts),
-			LastError:  run.LastError,
-			CreatedAt:  run.CreatedAt,
-			FinishedAt: run.FinishedAt,
+			ID:            run.ID,
+			Position:      int(run.Position),
+			Type:          run.Type,
+			Config:        run.Config,
+			Status:        run.Status,
+			Attempts:      int(run.Attempts),
+			MaxAttempts:   int(run.MaxAttempts),
+			NextAttemptAt: run.NextAttemptAt,
+			LastError:     run.LastError,
+			CreatedAt:     run.CreatedAt,
+			FinishedAt:    run.FinishedAt,
+			History:       history[run.ID],
 		})
 	}
 	return execution, nil
+}
+
+func (s *Service) Retry(ctx context.Context, orgID, executionID uuid.UUID) (Execution, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Execution{}, fmt.Errorf("begin transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	queries := db.New(tx)
+
+	status, err := queries.LockExecution(ctx, db.LockExecutionParams{OrganizationID: orgID, ID: executionID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Execution{}, ErrNotFound
+	}
+	if err != nil {
+		return Execution{}, fmt.Errorf("lock execution: %w", err)
+	}
+	if status != StatusFailed {
+		return Execution{}, ErrNotRetryable
+	}
+
+	reset, err := queries.ResetFailedActionRuns(ctx, db.ResetFailedActionRunsParams{
+		ExecutionID:   executionID,
+		ExtraAttempts: DefaultMaxAttempts,
+	})
+	if err != nil {
+		return Execution{}, fmt.Errorf("reset failed action runs: %w", err)
+	}
+	if reset == 0 {
+		return Execution{}, ErrNotRetryable
+	}
+
+	if err := queries.ReopenExecution(ctx, executionID); err != nil {
+		return Execution{}, fmt.Errorf("reopen execution: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Execution{}, fmt.Errorf("commit transaction: %w", err)
+	}
+
+	return s.Get(ctx, orgID, executionID)
 }
 
 func toExecution(row db.GetExecutionRow) Execution {

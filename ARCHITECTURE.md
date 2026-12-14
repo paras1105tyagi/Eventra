@@ -34,7 +34,7 @@ RequireSession ──► RequireOrganizationMember ──► handler
 
 ### Event flow
 
-Ingestion, publishing and execution are built. Retries are planned for Phase 5.
+Ingestion, publishing, execution and retries are built.
 
 ```text
 customer app
@@ -51,10 +51,13 @@ API ── one transaction ──► events + outbox  ──► 202 Accepted
              1. load the event
              2. match workflows: same org, enabled, not archived, active version's event_name
              3. one transaction: executions + action_runs (idempotent per event and workflow)
-             4. run pending actions in parallel through the action registry
+             4. claim due actions (lease) and run them in parallel through the action registry
                    ├─ webhook ─► POST to the customer's URL
                    └─ email   ─► SMTP (Mailpit locally)
-             5. record each result, finish executions, ack the message
+             5. record the attempt: succeeded, retry later, or failed; ack the message
+
+          worker: retry loop (every second)
+             claim actions whose next_attempt_at has passed, or whose lease expired, and run them
 ```
 
 ## 3. Backend structure
@@ -163,12 +166,15 @@ A request for an organization the user does not belong to returns 404 rather tha
 - **One queue, Postgres as state.** RabbitMQ carries only event IDs. Executions and action runs live in Postgres, which is the source of truth, so action-level work needs no second queue and no second outbox.
 - **Manual acknowledgements and prefetch:** a message is acked only after its event is fully processed. Prefetch 10 and 10 consumer goroutines bound the work in flight.
 - **At-least-once delivery, idempotent processing.** A crash after publishing but before marking, or after processing but before acking, delivers an event again. `UNIQUE (event_id, workflow_id)` on executions and per-action status mean a redelivery creates nothing new and only re-runs actions that never finished. Webhooks carry an `Eventra-Delivery-Id` header so receivers can drop duplicates.
-- **Failure handling:** a processing error requeues the message once; a second failure sends it to the `eventra.events.dead` dead-letter queue, so a poison message cannot loop forever. Malformed messages go straight there. A failing action (for example a webhook returning 503) is not a processing error: it is recorded on its action run and the message is acked.
+- **Failure handling:** a processing error requeues the message once; a second failure sends it to the `eventra.events.dead` dead-letter queue, so a poison message cannot loop forever. Malformed messages go straight there. A failing action (for example a webhook returning 503) is not a processing error: it is recorded and retried as described below, and the message is acked.
 - **Webhooks:** `POST` with a 10-second timeout, redirects are not followed, any 2xx is success. Error messages drop the URL, because customer URLs can contain secrets.
 - **Email:** plain-text SMTP with a 10-second deadline; the subject is RFC 2047 encoded so non-ASCII subjects survive.
 - **Graceful shutdown:** on SIGTERM the worker stops consuming, lets in-flight events finish for up to 30 seconds, then closes connections. If the RabbitMQ connection drops, the worker exits with an error and relies on the process manager to restart it; unacked messages are redelivered.
 - **Reading results:** `GET /api/v1/orgs/{orgID}/executions` lists executions newest first with cursor pagination and `status` and `event_id` filters. `GET /api/v1/orgs/{orgID}/executions/{id}` returns one execution with its action runs, including attempts and the last error. Both are scoped to the verified organization, so another organization's execution is a 404.
-- **Retries (planned, Phase 5):** per-workflow policy with exponential backoff and jitter; only failed actions are retried, and every attempt is kept.
+- **Retries:** an action that fails for a temporary reason (network error, timeout, 408, 425, 429 or 5xx) is retried up to 5 attempts, waiting 2, 4, 8 and 16 seconds with ±20% jitter so many failures do not retry in lockstep. Permanent failures (other 4xx, a redirect, invalid config, an SMTP 5xx reply) fail at once. Retries are scheduled in Postgres with `next_attempt_at`, not in RabbitMQ, so retry state lives next to the rest of the action state and survives restarts.
+- **Claiming with leases:** every attempt, first or retry, starts by claiming the action run with `FOR UPDATE SKIP LOCKED`, setting it to `running` with `locked_until` two minutes ahead. An attempt is capped at 30 seconds, so a live worker always finishes inside its lease. If a worker dies, the lease expires and the retry loop reclaims the action and redoes the same attempt number. Recording a result requires the attempt number to still match, so a worker that lost its lease cannot overwrite the new owner's result.
+- **Attempt history:** every finished attempt is a row in `action_attempts` with its status, error and timing, written in the same transaction as the action run update.
+- **Manual retry:** `POST /api/v1/orgs/{orgID}/executions/{id}/retry` (owners only) reopens a failed execution and gives its failed actions 5 more attempts. Succeeded actions never run again. Anything other than a failed execution returns 409.
 
 ## 5. Local infrastructure
 

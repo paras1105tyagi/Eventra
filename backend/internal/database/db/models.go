@@ -10,17 +10,30 @@ import (
 	"github.com/google/uuid"
 )
 
-type ActionRun struct {
+type ActionAttempt struct {
 	ID          uuid.UUID
-	ExecutionID uuid.UUID
-	Position    int32
-	Type        string
-	Config      []byte
+	ActionRunID uuid.UUID
+	Attempt     int32
 	Status      string
-	Attempts    int32
-	LastError   *string
-	CreatedAt   time.Time
-	FinishedAt  *time.Time
+	Error       *string
+	StartedAt   time.Time
+	FinishedAt  time.Time
+}
+
+type ActionRun struct {
+	ID            uuid.UUID
+	ExecutionID   uuid.UUID
+	Position      int32
+	Type          string
+	Config        []byte
+	Status        string
+	Attempts      int32
+	LastError     *string
+	CreatedAt     time.Time
+	FinishedAt    *time.Time
+	MaxAttempts   int32
+	NextAttemptAt time.Time
+	LockedUntil   *time.Time
 }
 
 type ApiKey struct {

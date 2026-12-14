@@ -24,6 +24,7 @@ const (
 type executionService interface {
 	List(ctx context.Context, orgID uuid.UUID, params ListParams) ([]Execution, error)
 	Get(ctx context.Context, orgID, executionID uuid.UUID) (Execution, error)
+	Retry(ctx context.Context, orgID, executionID uuid.UUID) (Execution, error)
 }
 
 type Handler struct {
@@ -39,19 +40,31 @@ func (h *Handler) Routes() http.Handler {
 	router := chi.NewRouter()
 	router.Get("/", h.list)
 	router.Get("/{executionID}", h.get)
+	router.With(auth.RequireOwner).Post("/{executionID}/retry", h.retry)
 	return router
 }
 
 type actionRunResponse struct {
-	ID         uuid.UUID       `json:"id"`
-	Position   int             `json:"position"`
-	Type       string          `json:"type"`
-	Config     json.RawMessage `json:"config"`
-	Status     string          `json:"status"`
-	Attempts   int             `json:"attempts"`
-	LastError  *string         `json:"last_error"`
-	CreatedAt  time.Time       `json:"created_at"`
-	FinishedAt *time.Time      `json:"finished_at"`
+	ID            uuid.UUID         `json:"id"`
+	Position      int               `json:"position"`
+	Type          string            `json:"type"`
+	Config        json.RawMessage   `json:"config"`
+	Status        string            `json:"status"`
+	Attempts      int               `json:"attempts"`
+	MaxAttempts   int               `json:"max_attempts"`
+	NextAttemptAt *time.Time        `json:"next_attempt_at"`
+	LastError     *string           `json:"last_error"`
+	CreatedAt     time.Time         `json:"created_at"`
+	FinishedAt    *time.Time        `json:"finished_at"`
+	History       []attemptResponse `json:"history"`
+}
+
+type attemptResponse struct {
+	Attempt    int       `json:"attempt"`
+	Status     string    `json:"status"`
+	Error      *string   `json:"error"`
+	StartedAt  time.Time `json:"started_at"`
+	FinishedAt time.Time `json:"finished_at"`
 }
 
 type executionResponse struct {
@@ -126,23 +139,71 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, "get execution failed", err)
 		return
 	}
+	httpjson.Write(w, http.StatusOK, toDetailResponse(execution))
+}
 
+func (h *Handler) retry(w http.ResponseWriter, r *http.Request) {
+	membership, ok := auth.MembershipFromContext(r.Context())
+	if !ok {
+		h.internalError(w, "retry execution called without membership", errors.New("missing membership"))
+		return
+	}
+
+	executionID, err := uuid.Parse(chi.URLParam(r, "executionID"))
+	if err != nil {
+		httpjson.Error(w, http.StatusNotFound, "not_found", "execution not found")
+		return
+	}
+
+	execution, err := h.service.Retry(r.Context(), membership.Organization.ID, executionID)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		httpjson.Error(w, http.StatusNotFound, "not_found", "execution not found")
+	case errors.Is(err, ErrNotRetryable):
+		httpjson.Error(w, http.StatusConflict, "not_retryable", err.Error())
+	case err != nil:
+		h.internalError(w, "retry execution failed", err)
+	default:
+		httpjson.Write(w, http.StatusAccepted, toDetailResponse(execution))
+	}
+}
+
+func toDetailResponse(execution Execution) executionResponse {
 	resp := toResponse(execution)
 	resp.ActionRuns = make([]actionRunResponse, 0, len(execution.ActionRuns))
 	for _, run := range execution.ActionRuns {
+		history := make([]attemptResponse, 0, len(run.History))
+		for _, a := range run.History {
+			history = append(history, attemptResponse{
+				Attempt:    a.Number,
+				Status:     a.Status,
+				Error:      a.Error,
+				StartedAt:  a.StartedAt.UTC(),
+				FinishedAt: a.FinishedAt.UTC(),
+			})
+		}
+
+		var nextAttemptAt *time.Time
+		if run.Status == StatusPending {
+			nextAttemptAt = utc(&run.NextAttemptAt)
+		}
+
 		resp.ActionRuns = append(resp.ActionRuns, actionRunResponse{
-			ID:         run.ID,
-			Position:   run.Position,
-			Type:       run.Type,
-			Config:     run.Config,
-			Status:     run.Status,
-			Attempts:   run.Attempts,
-			LastError:  run.LastError,
-			CreatedAt:  run.CreatedAt.UTC(),
-			FinishedAt: utc(run.FinishedAt),
+			ID:            run.ID,
+			Position:      run.Position,
+			Type:          run.Type,
+			Config:        run.Config,
+			Status:        run.Status,
+			Attempts:      run.Attempts,
+			MaxAttempts:   run.MaxAttempts,
+			NextAttemptAt: nextAttemptAt,
+			LastError:     run.LastError,
+			CreatedAt:     run.CreatedAt.UTC(),
+			FinishedAt:    utc(run.FinishedAt),
+			History:       history,
 		})
 	}
-	httpjson.Write(w, http.StatusOK, resp)
+	return resp
 }
 
 func parseListParams(w http.ResponseWriter, r *http.Request) (ListParams, bool) {

@@ -74,7 +74,7 @@ type webhookBody struct {
 func (w Webhook) Execute(ctx context.Context, config json.RawMessage, delivery Delivery) error {
 	var cfg WebhookConfig
 	if err := json.Unmarshal(config, &cfg); err != nil {
-		return fmt.Errorf("decode webhook config: %w", err)
+		return Permanent(fmt.Errorf("decode webhook config: %w", err))
 	}
 
 	body, err := json.Marshal(webhookBody{
@@ -89,7 +89,7 @@ func (w Webhook) Execute(ctx context.Context, config json.RawMessage, delivery D
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.URL, bytes.NewReader(body))
 	if err != nil {
-		return errors.New("invalid webhook url")
+		return Permanent(errors.New("invalid webhook url"))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "Eventra/1.0")
@@ -112,7 +112,11 @@ func (w Webhook) Execute(ctx context.Context, config json.RawMessage, delivery D
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBodyRead))
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("webhook returned status %d", resp.StatusCode)
+		err := fmt.Errorf("webhook returned status %d", resp.StatusCode)
+		if !retryableStatus(resp.StatusCode) {
+			return Permanent(err)
+		}
+		return err
 	}
 	return nil
 }

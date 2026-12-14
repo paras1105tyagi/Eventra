@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -18,11 +19,20 @@ import (
 )
 
 const (
+	StatusPending   = "pending"
+	StatusRunning   = "running"
 	StatusSucceeded = "succeeded"
 	StatusFailed    = "failed"
 
+	DefaultMaxAttempts = 5
+
 	maxParallelActions = 10
 	maxErrorLength     = 500
+	maxClaimPerEvent   = 1000
+	actionTimeout      = 30 * time.Second
+	leaseDuration      = 2 * time.Minute
+	retryBaseDelay     = 2 * time.Second
+	maxBackoffDoubling = 3
 )
 
 type actionExecutor interface {
@@ -33,10 +43,19 @@ type Processor struct {
 	pool     *pgxpool.Pool
 	executor actionExecutor
 	logger   *slog.Logger
+	backoff  func(attempt int) time.Duration
+	lease    time.Duration
 }
 
 func NewProcessor(pool *pgxpool.Pool, executor actionExecutor, logger *slog.Logger) *Processor {
-	return &Processor{pool: pool, executor: executor, logger: logger}
+	return &Processor{pool: pool, executor: executor, logger: logger, backoff: Backoff, lease: leaseDuration}
+}
+
+func Backoff(attempt int) time.Duration {
+	doublings := min(max(attempt-1, 0), maxBackoffDoubling)
+	delay := retryBaseDelay << doublings
+	jitter := 0.8 + 0.4*rand.Float64()
+	return time.Duration(float64(delay) * jitter)
 }
 
 type storedAction struct {
@@ -58,25 +77,31 @@ func (p *Processor) ProcessEvent(ctx context.Context, eventID uuid.UUID) error {
 		return err
 	}
 
-	runs, err := db.New(p.pool).ListPendingActionRuns(ctx, eventID)
+	runs, err := p.claim(ctx, &eventID, maxClaimPerEvent)
 	if err != nil {
-		return fmt.Errorf("list pending action runs: %w", err)
-	}
-
-	delivery := actions.Delivery{
-		EventID:    event.ID,
-		EventName:  event.EventName,
-		Payload:    event.Payload,
-		ReceivedAt: event.ReceivedAt,
-	}
-	if err := p.runAll(ctx, runs, delivery); err != nil {
 		return err
 	}
+	return p.runAll(ctx, runs)
+}
 
-	if err := db.New(p.pool).FinishExecutions(ctx, eventID); err != nil {
-		return fmt.Errorf("finish executions: %w", err)
+func (p *Processor) RunDue(ctx context.Context, limit int) (int, error) {
+	runs, err := p.claim(ctx, nil, limit)
+	if err != nil {
+		return 0, err
 	}
-	return nil
+	return len(runs), p.runAll(ctx, runs)
+}
+
+func (p *Processor) claim(ctx context.Context, eventID *uuid.UUID, limit int) ([]db.ClaimActionRunsRow, error) {
+	runs, err := db.New(p.pool).ClaimActionRuns(ctx, db.ClaimActionRunsParams{
+		EventID:      eventID,
+		RowLimit:     int32(limit),
+		LeaseSeconds: p.lease.Seconds(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("claim action runs: %w", err)
+	}
+	return runs, nil
 }
 
 func (p *Processor) prepare(ctx context.Context, event db.GetEventForProcessingRow) error {
@@ -120,6 +145,7 @@ func (p *Processor) prepare(ctx context.Context, event db.GetEventForProcessingR
 				Position:    int32(i),
 				Type:        step.Type,
 				Config:      step.Config,
+				MaxAttempts: DefaultMaxAttempts,
 			})
 			if err != nil {
 				return fmt.Errorf("create action run: %w", err)
@@ -133,7 +159,7 @@ func (p *Processor) prepare(ctx context.Context, event db.GetEventForProcessingR
 	return nil
 }
 
-func (p *Processor) runAll(ctx context.Context, runs []db.ListPendingActionRunsRow, delivery actions.Delivery) error {
+func (p *Processor) runAll(ctx context.Context, runs []db.ClaimActionRunsRow) error {
 	var (
 		wg       sync.WaitGroup
 		mu       sync.Mutex
@@ -148,7 +174,7 @@ func (p *Processor) runAll(ctx context.Context, runs []db.ListPendingActionRunsR
 			defer wg.Done()
 			defer func() { <-slots }()
 
-			if err := p.runOne(ctx, run, delivery); err != nil {
+			if err := p.runOne(ctx, run); err != nil {
 				mu.Lock()
 				if firstErr == nil {
 					firstErr = err
@@ -161,41 +187,116 @@ func (p *Processor) runAll(ctx context.Context, runs []db.ListPendingActionRunsR
 	return firstErr
 }
 
-func (p *Processor) runOne(ctx context.Context, run db.ListPendingActionRunsRow, delivery actions.Delivery) error {
-	delivery.ID = run.ID
+func (p *Processor) runOne(ctx context.Context, run db.ClaimActionRunsRow) error {
+	if run.PreviousStatus == StatusRunning {
+		p.logger.Warn("recovered action whose worker stopped mid-attempt", "action_run_id", run.ID, "attempt", run.Attempts)
+	}
 
-	start := time.Now()
-	execErr := p.executor.Execute(ctx, run.Type, run.Config, delivery)
+	delivery := actions.Delivery{
+		ID:         run.ID,
+		EventID:    run.EventID,
+		EventName:  run.EventName,
+		Payload:    run.Payload,
+		ReceivedAt: run.ReceivedAt,
+	}
+
+	started := time.Now()
+	actionCtx, cancel := context.WithTimeout(ctx, actionTimeout)
+	execErr := p.executor.Execute(actionCtx, run.Type, run.Config, delivery)
+	cancel()
 
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 
-	status := StatusSucceeded
-	var lastError *string
-	if execErr != nil {
-		status = StatusFailed
-		msg := truncate(execErr.Error(), maxErrorLength)
-		lastError = &msg
+	outcome, err := p.record(ctx, run, started, execErr)
+	if err != nil {
+		return err
 	}
 
-	p.logger.Info("action finished",
+	p.logger.Info("action attempt finished",
 		"action_run_id", run.ID,
-		"event_id", delivery.EventID,
+		"event_id", run.EventID,
 		"type", run.Type,
-		"status", status,
-		"duration", time.Since(start),
+		"attempt", run.Attempts,
+		"outcome", outcome,
+		"duration", time.Since(started),
 	)
 
-	err := db.New(p.pool).CompleteActionRun(ctx, db.CompleteActionRunParams{
-		ID:        run.ID,
-		Status:    status,
-		LastError: lastError,
-	})
-	if err != nil {
-		return fmt.Errorf("complete action run: %w", err)
+	if outcome == outcomeLeaseLost {
+		return nil
+	}
+	if err := db.New(p.pool).FinishExecution(ctx, run.ExecutionID); err != nil {
+		return fmt.Errorf("finish execution: %w", err)
 	}
 	return nil
+}
+
+const (
+	outcomeSucceeded      = "succeeded"
+	outcomeFailed         = "failed"
+	outcomeRetryScheduled = "retry_scheduled"
+	outcomeLeaseLost      = "lease_lost"
+)
+
+func (p *Processor) record(ctx context.Context, run db.ClaimActionRunsRow, started time.Time, execErr error) (string, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("begin transaction: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	queries := db.New(tx)
+
+	var errMsg *string
+	if execErr != nil {
+		msg := truncate(execErr.Error(), maxErrorLength)
+		errMsg = &msg
+	}
+
+	outcome := outcomeSucceeded
+	var updated int64
+	switch {
+	case execErr == nil:
+		updated, err = queries.FinishActionRun(ctx, db.FinishActionRunParams{ID: run.ID, Attempt: run.Attempts, Status: StatusSucceeded})
+	case actions.IsPermanent(execErr) || run.Attempts >= run.MaxAttempts:
+		outcome = outcomeFailed
+		updated, err = queries.FinishActionRun(ctx, db.FinishActionRunParams{ID: run.ID, Attempt: run.Attempts, Status: StatusFailed, LastError: errMsg})
+	default:
+		outcome = outcomeRetryScheduled
+		updated, err = queries.ScheduleRetry(ctx, db.ScheduleRetryParams{
+			ID:           run.ID,
+			Attempt:      run.Attempts,
+			LastError:    errMsg,
+			DelaySeconds: p.backoff(int(run.Attempts)).Seconds(),
+		})
+	}
+	if err != nil {
+		return "", fmt.Errorf("update action run: %w", err)
+	}
+	if updated == 0 {
+		return outcomeLeaseLost, nil
+	}
+
+	attemptStatus := StatusSucceeded
+	if execErr != nil {
+		attemptStatus = StatusFailed
+	}
+	err = queries.RecordAttempt(ctx, db.RecordAttemptParams{
+		ActionRunID: run.ID,
+		Attempt:     run.Attempts,
+		Status:      attemptStatus,
+		Error:       errMsg,
+		StartedAt:   started,
+	})
+	if err != nil {
+		return "", fmt.Errorf("record attempt: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("commit transaction: %w", err)
+	}
+	return outcome, nil
 }
 
 func truncate(s string, max int) string {

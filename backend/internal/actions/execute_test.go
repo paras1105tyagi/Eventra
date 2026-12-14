@@ -67,15 +67,19 @@ func TestWebhookSendsEvent(t *testing.T) {
 
 func TestWebhookFailures(t *testing.T) {
 	tests := []struct {
-		name    string
-		handler http.HandlerFunc
-		wantErr string
+		name          string
+		handler       http.HandlerFunc
+		wantErr       string
+		wantPermanent bool
 	}{
-		{name: "server error", handler: func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }, wantErr: "status 503"},
-		{name: "client error", handler: func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }, wantErr: "status 404"},
-		{name: "redirect is not followed", handler: func(w http.ResponseWriter, r *http.Request) {
+		{name: "server error is retried", handler: statusHandler(http.StatusServiceUnavailable), wantErr: "status 503"},
+		{name: "rate limit is retried", handler: statusHandler(http.StatusTooManyRequests), wantErr: "status 429"},
+		{name: "request timeout is retried", handler: statusHandler(http.StatusRequestTimeout), wantErr: "status 408"},
+		{name: "not found is permanent", handler: statusHandler(http.StatusNotFound), wantErr: "status 404", wantPermanent: true},
+		{name: "unauthorized is permanent", handler: statusHandler(http.StatusUnauthorized), wantErr: "status 401", wantPermanent: true},
+		{name: "redirect is not followed and is permanent", handler: func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "https://example.com/elsewhere", http.StatusFound)
-		}, wantErr: "status 302"},
+		}, wantErr: "status 302", wantPermanent: true},
 	}
 
 	for _, tc := range tests {
@@ -87,8 +91,15 @@ func TestWebhookFailures(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("error = %v, want it to contain %q", err, tc.wantErr)
 			}
+			if IsPermanent(err) != tc.wantPermanent {
+				t.Errorf("IsPermanent(%v) = %v, want %v", err, IsPermanent(err), tc.wantPermanent)
+			}
 		})
 	}
+}
+
+func statusHandler(code int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }
 }
 
 func TestWebhookTimeout(t *testing.T) {
@@ -106,6 +117,9 @@ func TestWebhookTimeout(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "webhook request failed") {
 		t.Errorf("error = %v, want a request failure", err)
 	}
+	if IsPermanent(err) {
+		t.Errorf("a timeout must be retried, got a permanent error")
+	}
 }
 
 func TestWebhookErrorHidesURLSecrets(t *testing.T) {
@@ -116,6 +130,9 @@ func TestWebhookErrorHidesURLSecrets(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "super-secret") {
 		t.Errorf("error %q leaks the url query", err)
+	}
+	if IsPermanent(err) {
+		t.Errorf("an unreachable host must be retried, got a permanent error")
 	}
 }
 
@@ -186,6 +203,16 @@ func TestEmailWithoutSMTPConfigFails(t *testing.T) {
 	err := (Email{}).Execute(context.Background(), json.RawMessage(`{"to":"a@b.com","subject":"x"}`), testDelivery())
 	if err == nil || !strings.Contains(err.Error(), "not configured") {
 		t.Errorf("error = %v, want not configured", err)
+	}
+	if !IsPermanent(err) {
+		t.Errorf("missing email configuration must not be retried")
+	}
+}
+
+func TestUnknownActionTypeIsPermanent(t *testing.T) {
+	err := DefaultRegistry().Execute(context.Background(), "sms", json.RawMessage(`{}`), testDelivery())
+	if err == nil || !IsPermanent(err) {
+		t.Errorf("error = %v, want a permanent error", err)
 	}
 }
 

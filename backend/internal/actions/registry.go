@@ -57,7 +57,7 @@ func (r *Registry) ValidateConfig(actionType string, raw json.RawMessage) (json.
 func (r *Registry) Execute(ctx context.Context, actionType string, config json.RawMessage, delivery Delivery) error {
 	action, ok := r.actions[actionType]
 	if !ok {
-		return fmt.Errorf("unknown action type %q", actionType)
+		return Permanent(fmt.Errorf("unknown action type %q", actionType))
 	}
 	return action.Execute(ctx, config, delivery)
 }

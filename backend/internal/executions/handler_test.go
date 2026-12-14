@@ -23,6 +23,7 @@ type fakeService struct {
 	err       error
 	gotOrg    uuid.UUID
 	gotParams ListParams
+	retried   bool
 }
 
 func (f *fakeService) List(ctx context.Context, orgID uuid.UUID, params ListParams) ([]Execution, error) {
@@ -35,10 +36,21 @@ func (f *fakeService) Get(ctx context.Context, orgID, executionID uuid.UUID) (Ex
 	return f.execution, f.err
 }
 
+func (f *fakeService) Retry(ctx context.Context, orgID, executionID uuid.UUID) (Execution, error) {
+	f.gotOrg = orgID
+	f.retried = true
+	return f.execution, f.err
+}
+
 func serve(t *testing.T, service executionService, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, path, nil)
-	ctx := auth.ContextWithMembership(req.Context(), auth.Membership{Organization: auth.Organization{ID: testOrgID}, Role: auth.RoleMember})
+	return serveAs(t, service, http.MethodGet, path, auth.RoleMember)
+}
+
+func serveAs(t *testing.T, service executionService, method, path, role string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, nil)
+	ctx := auth.ContextWithMembership(req.Context(), auth.Membership{Organization: auth.Organization{ID: testOrgID}, Role: role})
 	rec := httptest.NewRecorder()
 	NewHandler(service, slog.New(slog.NewTextHandler(io.Discard, nil))).Routes().ServeHTTP(rec, req.WithContext(ctx))
 	return rec
@@ -100,6 +112,41 @@ func TestGet(t *testing.T) {
 			}
 			if tc.wantStatus == http.StatusOK && !strings.Contains(rec.Body.String(), `"last_error":"webhook returned status 503"`) {
 				t.Errorf("body = %s, want the action runs", rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestRetry(t *testing.T) {
+	failed := Execution{ID: uuid.New(), Status: StatusRunning, ActionRuns: []ActionRun{{Type: "webhook", Status: StatusPending, Attempts: 5, MaxAttempts: 10}}}
+
+	tests := []struct {
+		name       string
+		role       string
+		path       string
+		err        error
+		wantStatus int
+		wantCalled bool
+	}{
+		{name: "owner retries a failed execution", role: auth.RoleOwner, path: "/" + uuid.NewString() + "/retry", wantStatus: http.StatusAccepted, wantCalled: true},
+		{name: "members cannot retry", role: auth.RoleMember, path: "/" + uuid.NewString() + "/retry", wantStatus: http.StatusForbidden},
+		{name: "execution that has not failed", role: auth.RoleOwner, path: "/" + uuid.NewString() + "/retry", err: ErrNotRetryable, wantStatus: http.StatusConflict, wantCalled: true},
+		{name: "not found or other org", role: auth.RoleOwner, path: "/" + uuid.NewString() + "/retry", err: ErrNotFound, wantStatus: http.StatusNotFound, wantCalled: true},
+		{name: "malformed id", role: auth.RoleOwner, path: "/nope/retry", wantStatus: http.StatusNotFound},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &fakeService{execution: failed, err: tc.err}
+			rec := serveAs(t, service, http.MethodPost, tc.path, tc.role)
+			if rec.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+			if service.retried != tc.wantCalled {
+				t.Errorf("service called = %v, want %v", service.retried, tc.wantCalled)
+			}
+			if tc.wantStatus == http.StatusAccepted && !strings.Contains(rec.Body.String(), `"max_attempts":10`) {
+				t.Errorf("body = %s, want the reopened execution", rec.Body.String())
 			}
 		})
 	}

@@ -58,24 +58,24 @@ func (Email) ValidateConfig(raw json.RawMessage) (json.RawMessage, error) {
 
 func (e Email) Execute(ctx context.Context, config json.RawMessage, delivery Delivery) error {
 	if e.SMTPAddr == "" || e.From == "" {
-		return errors.New("email sending is not configured")
+		return Permanent(errors.New("email sending is not configured"))
 	}
 
 	var cfg EmailConfig
 	if err := json.Unmarshal(config, &cfg); err != nil {
-		return fmt.Errorf("decode email config: %w", err)
+		return Permanent(fmt.Errorf("decode email config: %w", err))
 	}
 
 	message, err := buildMessage(e.From, cfg, delivery)
 	if err != nil {
-		return err
+		return Permanent(err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, smtpTimeout)
 	defer cancel()
 
 	if err := sendMail(ctx, e.SMTPAddr, e.From, cfg.To, message); err != nil {
-		return fmt.Errorf("send email: %w", err)
+		return smtpPermanent(fmt.Errorf("send email: %w", err))
 	}
 	return nil
 }

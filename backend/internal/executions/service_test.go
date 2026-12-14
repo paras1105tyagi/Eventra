@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -27,7 +28,7 @@ func TestServiceListAndGet(t *testing.T) {
 	wf := fx.workflow(t, acme, "Orders", "order.created", "https://ok.com/1", "https://down.com/2")
 	fx.workflow(t, globex, "Globex orders", "order.created", "https://globex.com/1")
 
-	processor := NewProcessor(pool, &fakeExecutor{failFor: "down.com"}, logger)
+	processor := NewProcessor(pool, &fakeExecutor{failFor: "down.com", permanent: true}, logger)
 	var acmeEvents []uuid.UUID
 	for range 3 {
 		id := fx.event(t, acme, "order.created")
@@ -111,4 +112,60 @@ func TestServiceListAndGet(t *testing.T) {
 			t.Errorf("filtering by another org's event = %d, %v; want 0", len(byEvent), err)
 		}
 	})
+
+	t.Run("manual retry re-runs only failed actions with a fresh budget", func(t *testing.T) {
+		list, err := service.List(ctx, acme.OrgID, ListParams{Limit: 1})
+		if err != nil {
+			t.Fatalf("List() returned error: %v", err)
+		}
+		id := list[0].ID
+
+		retried, err := service.Retry(ctx, acme.OrgID, id)
+		if err != nil {
+			t.Fatalf("Retry() returned error: %v", err)
+		}
+		if retried.Status != StatusRunning || retried.FinishedAt != nil {
+			t.Fatalf("execution = %+v, want running again", retried)
+		}
+		ok, down := retried.ActionRuns[0], retried.ActionRuns[1]
+		if ok.Status != StatusSucceeded || down.Status != StatusPending || down.MaxAttempts != down.Attempts+DefaultMaxAttempts {
+			t.Errorf("runs = %+v / %+v, want the succeeded one untouched and the failed one pending with a fresh budget", ok, down)
+		}
+
+		if _, err := service.Retry(ctx, acme.OrgID, id); !errors.Is(err, ErrNotRetryable) {
+			t.Errorf("second Retry() error = %v, want ErrNotRetryable while it is running", err)
+		}
+
+		executor := &fakeExecutor{}
+		if _, err := NewProcessor(pool, executor, logger).RunDue(ctx, 100); err != nil {
+			t.Fatalf("RunDue() returned error: %v", err)
+		}
+		if executor.count() != 1 || !strings.Contains(executor.calls[0].config, "down.com") {
+			t.Errorf("executor calls = %+v, want only the failed action", executor.calls)
+		}
+
+		done, err := service.Get(ctx, acme.OrgID, id)
+		if err != nil {
+			t.Fatalf("Get() returned error: %v", err)
+		}
+		history := done.ActionRuns[1].History
+		if done.Status != StatusSucceeded || len(history) != 2 || history[0].Status != StatusFailed || history[1].Status != StatusSucceeded {
+			t.Errorf("execution = %s with history %+v, want succeeded after a failed and a successful attempt", done.Status, history)
+		}
+
+		if _, err := service.Retry(ctx, acme.OrgID, id); !errors.Is(err, ErrNotRetryable) {
+			t.Errorf("Retry() of a succeeded execution error = %v, want ErrNotRetryable", err)
+		}
+	})
+
+	t.Run("another organization cannot retry", func(t *testing.T) {
+		list, err := service.List(ctx, acme.OrgID, ListParams{Status: StatusFailed, Limit: 1})
+		if err != nil || len(list) == 0 {
+			t.Fatalf("List() = %d, %v; want a failed execution", len(list), err)
+		}
+		if _, err := service.Retry(ctx, globex.OrgID, list[0].ID); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Retry() from another org error = %v, want ErrNotFound", err)
+		}
+	})
+
 }

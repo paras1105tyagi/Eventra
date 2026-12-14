@@ -84,12 +84,25 @@ func run() error {
 		close(consumerDone)
 	}()
 
+	retriesDone := make(chan struct{})
+	go func() {
+		processor.RunRetries(ctx, workCtx)
+		close(retriesDone)
+	}()
+
+	workDone := make(chan struct{})
+	go func() {
+		<-consumerDone
+		<-retriesDone
+		close(workDone)
+	}()
+
 	logger.Info("Eventra worker started", "workers", consumerWorkers, "env", cfg.AppEnv)
 
 	var runErr error
 	select {
 	case <-ctx.Done():
-		logger.Info("shutdown signal received, finishing in-flight events")
+		logger.Info("shutdown signal received, finishing in-flight work")
 	case amqpErr := <-connClosed:
 		runErr = fmt.Errorf("rabbitmq connection closed: %v", amqpErr)
 		logger.Error("rabbitmq connection lost", "error", amqpErr)
@@ -104,11 +117,11 @@ func run() error {
 	<-publisherDone
 
 	select {
-	case <-consumerDone:
+	case <-workDone:
 	case <-time.After(shutdownTimeout):
-		logger.Warn("in-flight events did not finish in time, cancelling them")
+		logger.Warn("in-flight work did not finish in time, cancelling it")
 		cancelWork()
-		<-consumerDone
+		<-workDone
 	}
 
 	if runErr != nil {
