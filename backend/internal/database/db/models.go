@@ -10,6 +10,16 @@ import (
 	"github.com/google/uuid"
 )
 
+type ApiKey struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	Name           string
+	Prefix         string
+	KeyHash        []byte
+	CreatedAt      time.Time
+	RevokedAt      *time.Time
+}
+
 type Organization struct {
 	ID        uuid.UUID
 	Name      string

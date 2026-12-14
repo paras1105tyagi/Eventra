@@ -10,6 +10,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
+	"github.com/paras1105tyagi/eventra/backend/internal/apikeys"
 	"github.com/paras1105tyagi/eventra/backend/internal/auth"
 	"github.com/paras1105tyagi/eventra/backend/internal/config"
 	"github.com/paras1105tyagi/eventra/backend/internal/database"
@@ -34,10 +37,15 @@ func main() {
 	logger.Info("connected to database")
 
 	authHandler := auth.NewHandler(auth.NewService(pool), logger, cfg.IsProduction())
+	apiKeyHandler := apikeys.NewHandler(apikeys.NewService(pool), logger)
+
+	orgRoutes := chi.NewRouter()
+	orgRoutes.Use(authHandler.RequireSession, authHandler.RequireOrganizationMember)
+	orgRoutes.Mount("/api-keys", apiKeyHandler.Routes())
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(logger, pool, authHandler.Routes()),
+		Handler:           httpapi.NewRouter(logger, pool, authHandler.Routes(), orgRoutes),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

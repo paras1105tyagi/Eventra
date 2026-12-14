@@ -14,17 +14,18 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | M0.4 React frontend skeleton (Vite, TypeScript, Tailwind) | ✅ |
 | M0.5 GitHub Actions CI and documentation | ✅ |
 
-## Phase 1: Authentication and tenants ⏳
+## Phase 1: Authentication and tenants ✅
 
-| Item | Scope |
+| Item | Status |
 |---|---|
-| Register, login, logout, Argon2id password hashing | Keep |
-| Server-side sessions in Postgres, secure cookies, expiry, revocation | Keep |
-| CSRF protection | Keep |
-| Organizations and membership (a user can belong to several) | Keep |
+| Register, login, logout, Argon2id password hashing | ✅ |
+| Server-side sessions in Postgres, secure cookies, expiry, revocation | ✅ |
+| CSRF protection | ✂️ `SameSite=Lax` cookie plus JSON-only endpoints, no CSRF token |
+| Organizations and membership (a user can belong to several) | ✅ |
 | Roles | ✂️ `owner` and `member` only |
-| API keys: generate, hash, show once, revoke, rotate, live/test | Keep |
-| Tenant isolation in every query, with tests | Keep |
+| API keys: generate, hash, show once, revoke | ✅ |
+| API key rotation, live/test keys | ❌ revoke and create a new key instead |
+| Tenant isolation in every query, with tests | ✅ |
 | PostgreSQL Row-Level Security | ❌ documented as a future improvement |
 | Email verification, password reset | ❌ |
 
@@ -105,3 +106,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 |---|---|
 | 2026-12-13 | Infrastructure, Go API foundation, database layer |
 | 2026-12-14 | Frontend skeleton, CI, documentation; scope agreed |
+| 2026-12-14 | Phase 1: registration, sessions, login, logout, `/me`, organization membership, API keys |

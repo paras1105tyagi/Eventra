@@ -25,6 +25,13 @@ client ──► http.Server (timeouts) ──► Chi router
                                         └─ handler ──► Postgres (pgx pool)
 ```
 
+Organization routes (`/api/v1/orgs/{orgID}/...`) add two middlewares before the handler:
+
+```text
+RequireSession ──► RequireOrganizationMember ──► handler
+ (cookie → user, 401)   (user in org? → membership + role, 404)
+```
+
 ### Target event flow (planned)
 
 ```text
@@ -53,16 +60,20 @@ API ── one transaction ──► events + outbox_events  ──► 202 Accep
 
 ## 3. Backend structure
 
-Code is organised **by feature (module), not by layer**. Each module is one Go package; its handler, service and repository are files inside that package. This keeps implementation details unexported, so the compiler enforces module boundaries.
+Code is organised **by feature (module), not by layer**. Each module is one Go package; its handler and service are files inside that package. This keeps implementation details unexported, so the compiler enforces module boundaries.
 
 ```text
 internal/
+├── apikeys/     organization API keys: create, list, revoke
+├── auth/        passwords, registration, sessions, membership middleware
 ├── config/      typed settings loaded and validated at startup
 ├── database/    pgx pool creation; db/ holds sqlc-generated code
-└── httpapi/     router, middleware and handlers
+├── httpapi/     router, health checks, request logging
+├── httpjson/    JSON request decoding and error responses
+└── testutil/    Testcontainers Postgres for integration tests
 ```
 
-Planned modules: `auth`, `tenant`, `events`, `workflows`, `executions`, `actions`, `queue`, `scheduler`, `ratelimit`.
+Planned modules: `events`, `workflows`, `executions`, `actions`, `queue`, `scheduler`, `ratelimit`.
 
 ### Layers inside a module
 
@@ -70,7 +81,7 @@ Planned modules: `auth`, `tenant`, `events`, `workflows`, `executions`, `actions
 |---|---|
 | Handler | Parse and validate the HTTP request, call the service, write the response |
 | Service | Coordinate one use case; holds business rules |
-| Repository | Database access, wrapping sqlc-generated queries |
+| Queries | Database access through sqlc-generated functions |
 
 Handlers never contain business logic, and services never know about HTTP.
 
@@ -104,8 +115,22 @@ They are separate so a database outage makes the instance stop receiving traffic
 - **sqlc** generates typed Go functions from plain SQL in `backend/queries`, checked against the schema at generation time. Generated code is committed, and CI fails if it is out of date.
 - Timestamps are stored in UTC.
 
-### Multi-tenancy (planned)
-Shared database and shared tables, with a `tenant_id` column on every tenant-owned row. Every query filters by tenant, and tests prove one tenant cannot read another's data.
+### Authentication
+- **Passwords:** Argon2id (m=19 MiB, t=2, p=1) with a random salt, stored in PHC format and compared in constant time.
+- **Sessions:** server-side, chosen over JWT so logout and revocation take effect immediately. Login creates a random 32-byte token; the browser keeps it in a cookie and the `sessions` table stores only its SHA-256 hash, with a 7-day expiry.
+- **Cookie:** `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` in production.
+- **Login:** a wrong password and an unknown email return the same error, and an unknown email still runs Argon2id against a dummy hash so response times match. Login always issues a new token and revokes the browser's previous session (session fixation).
+- **CSRF:** two layers, without a separate token. `SameSite=Lax` stops browsers sending the session cookie on cross-site POST, PUT and DELETE requests. Every state-changing endpoint also requires `Content-Type: application/json`, which an HTML form on another site cannot send and which triggers a CORS preflight that the API never approves.
+
+### API keys
+For machine clients. A key is `eventra_` plus 32 random bytes; only its SHA-256 hash and a short display prefix are stored, so the full key is shown once, at creation. Revoking sets `revoked_at` instead of deleting the row. Only owners can create or revoke keys; members can list them.
+
+### Multi-tenancy
+Shared database and shared tables, with an `organization_id` column on every tenant-owned row. Isolation is enforced in two layers:
+1. `RequireOrganizationMember` checks that the user belongs to the organization in the URL and puts the membership in the request context.
+2. Every query filters by the organization ID taken from that verified membership, never from raw input.
+
+A request for an organization the user does not belong to returns 404 rather than 403, so it does not reveal that the organization exists. Tests show one organization cannot list or revoke another's API keys. PostgreSQL Row-Level Security is a possible future improvement.
 
 ### Reliability (planned)
 - **Transactional outbox:** an event and its outbox record are written in the same transaction, so an accepted event is never lost even if RabbitMQ is down.

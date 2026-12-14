@@ -47,6 +47,38 @@ func (q *Queries) CreateOrganization(ctx context.Context, name string) (CreateOr
 	return i, err
 }
 
+const getMembership = `-- name: GetMembership :one
+SELECT o.id, o.name, o.created_at, m.role
+FROM organization_members m
+JOIN organizations o ON o.id = m.organization_id
+WHERE m.organization_id = $1
+  AND m.user_id = $2
+`
+
+type GetMembershipParams struct {
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+type GetMembershipRow struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	Role      string
+}
+
+func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (GetMembershipRow, error) {
+	row := q.db.QueryRow(ctx, getMembership, arg.OrganizationID, arg.UserID)
+	var i GetMembershipRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.Role,
+	)
+	return i, err
+}
+
 const listUserOrganizations = `-- name: ListUserOrganizations :many
 SELECT o.id, o.name, o.created_at, m.role
 FROM organization_members m

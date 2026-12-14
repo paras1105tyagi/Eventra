@@ -21,6 +21,7 @@ type authService interface {
 	Authenticate(ctx context.Context, token string) (User, error)
 	Logout(ctx context.Context, token string) error
 	ListOrganizations(ctx context.Context, userID uuid.UUID) ([]Membership, error)
+	GetMembership(ctx context.Context, orgID, userID uuid.UUID) (Membership, error)
 }
 
 type Handler struct {

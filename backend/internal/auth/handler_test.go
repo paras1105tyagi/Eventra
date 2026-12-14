@@ -26,6 +26,8 @@ type fakeService struct {
 	authErr     error
 	memberships []Membership
 	loggedOut   []string
+	membership  Membership
+	memberErr   error
 }
 
 func (f *fakeService) Register(ctx context.Context, in RegisterInput) (User, Organization, error) {
@@ -50,9 +52,16 @@ func (f *fakeService) ListOrganizations(ctx context.Context, userID uuid.UUID) (
 	return f.memberships, nil
 }
 
+func (f *fakeService) GetMembership(ctx context.Context, orgID, userID uuid.UUID) (Membership, error) {
+	return f.membership, f.memberErr
+}
+
+func testLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(io.Discard, nil))
+}
+
 func newTestHandler(service authService) http.Handler {
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return NewHandler(service, logger, true).Routes()
+	return NewHandler(service, testLogger(), true).Routes()
 }
 
 func postRegister(t *testing.T, handler http.Handler, contentType, body string) *httptest.ResponseRecorder {
