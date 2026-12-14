@@ -69,7 +69,7 @@ internal/
 ├── config/      typed settings loaded and validated at startup
 ├── database/    pgx pool creation; db/ holds sqlc-generated code
 ├── events/      event ingestion, idempotency, outbox, event listing
-├── executions/  event processing: matching, executions, running actions
+├── executions/  event processing, plus the read API for executions and action runs
 ├── httpapi/     router, health checks, request logging
 ├── httpjson/    JSON request decoding and error responses
 ├── outbox/      outbox publisher loop
@@ -167,6 +167,7 @@ A request for an organization the user does not belong to returns 404 rather tha
 - **Webhooks:** `POST` with a 10-second timeout, redirects are not followed, any 2xx is success. Error messages drop the URL, because customer URLs can contain secrets.
 - **Email:** plain-text SMTP with a 10-second deadline; the subject is RFC 2047 encoded so non-ASCII subjects survive.
 - **Graceful shutdown:** on SIGTERM the worker stops consuming, lets in-flight events finish for up to 30 seconds, then closes connections. If the RabbitMQ connection drops, the worker exits with an error and relies on the process manager to restart it; unacked messages are redelivered.
+- **Reading results:** `GET /api/v1/orgs/{orgID}/executions` lists executions newest first with cursor pagination and `status` and `event_id` filters. `GET /api/v1/orgs/{orgID}/executions/{id}` returns one execution with its action runs, including attempts and the last error. Both are scoped to the verified organization, so another organization's execution is a 404.
 - **Retries (planned, Phase 5):** per-workflow policy with exponential backoff and jitter; only failed actions are retried, and every attempt is kept.
 
 ## 5. Local infrastructure

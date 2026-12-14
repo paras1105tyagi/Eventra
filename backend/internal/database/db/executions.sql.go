@@ -125,6 +125,171 @@ func (q *Queries) GetEventForProcessing(ctx context.Context, id uuid.UUID) (GetE
 	return i, err
 }
 
+const getExecution = `-- name: GetExecution :one
+SELECT e.id, e.event_id, ev.event_name, e.workflow_id, w.name AS workflow_name,
+       v.version AS workflow_version, e.status, e.created_at, e.finished_at
+FROM executions e
+JOIN events ev ON ev.id = e.event_id
+JOIN workflows w ON w.id = e.workflow_id
+JOIN workflow_versions v ON v.id = e.workflow_version_id
+WHERE e.organization_id = $1
+  AND e.id = $2
+`
+
+type GetExecutionParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+type GetExecutionRow struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	EventName       string
+	WorkflowID      uuid.UUID
+	WorkflowName    string
+	WorkflowVersion int32
+	Status          string
+	CreatedAt       time.Time
+	FinishedAt      *time.Time
+}
+
+func (q *Queries) GetExecution(ctx context.Context, arg GetExecutionParams) (GetExecutionRow, error) {
+	row := q.db.QueryRow(ctx, getExecution, arg.OrganizationID, arg.ID)
+	var i GetExecutionRow
+	err := row.Scan(
+		&i.ID,
+		&i.EventID,
+		&i.EventName,
+		&i.WorkflowID,
+		&i.WorkflowName,
+		&i.WorkflowVersion,
+		&i.Status,
+		&i.CreatedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
+const listActionRuns = `-- name: ListActionRuns :many
+SELECT id, position, type, config, status, attempts, last_error, created_at, finished_at
+FROM action_runs
+WHERE execution_id = $1
+ORDER BY position
+`
+
+type ListActionRunsRow struct {
+	ID         uuid.UUID
+	Position   int32
+	Type       string
+	Config     []byte
+	Status     string
+	Attempts   int32
+	LastError  *string
+	CreatedAt  time.Time
+	FinishedAt *time.Time
+}
+
+func (q *Queries) ListActionRuns(ctx context.Context, executionID uuid.UUID) ([]ListActionRunsRow, error) {
+	rows, err := q.db.Query(ctx, listActionRuns, executionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActionRunsRow
+	for rows.Next() {
+		var i ListActionRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Position,
+			&i.Type,
+			&i.Config,
+			&i.Status,
+			&i.Attempts,
+			&i.LastError,
+			&i.CreatedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExecutions = `-- name: ListExecutions :many
+SELECT e.id, e.event_id, ev.event_name, e.workflow_id, w.name AS workflow_name,
+       v.version AS workflow_version, e.status, e.created_at, e.finished_at
+FROM executions e
+JOIN events ev ON ev.id = e.event_id
+JOIN workflows w ON w.id = e.workflow_id
+JOIN workflow_versions v ON v.id = e.workflow_version_id
+WHERE e.organization_id = $1
+  AND ($2::text IS NULL OR e.status = $2)
+  AND ($3::uuid IS NULL OR e.event_id = $3)
+  AND ($4::uuid IS NULL OR e.id < $4)
+ORDER BY e.id DESC
+LIMIT $5
+`
+
+type ListExecutionsParams struct {
+	OrganizationID uuid.UUID
+	Status         *string
+	EventID        *uuid.UUID
+	Before         *uuid.UUID
+	RowLimit       int32
+}
+
+type ListExecutionsRow struct {
+	ID              uuid.UUID
+	EventID         uuid.UUID
+	EventName       string
+	WorkflowID      uuid.UUID
+	WorkflowName    string
+	WorkflowVersion int32
+	Status          string
+	CreatedAt       time.Time
+	FinishedAt      *time.Time
+}
+
+func (q *Queries) ListExecutions(ctx context.Context, arg ListExecutionsParams) ([]ListExecutionsRow, error) {
+	rows, err := q.db.Query(ctx, listExecutions,
+		arg.OrganizationID,
+		arg.Status,
+		arg.EventID,
+		arg.Before,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExecutionsRow
+	for rows.Next() {
+		var i ListExecutionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventID,
+			&i.EventName,
+			&i.WorkflowID,
+			&i.WorkflowName,
+			&i.WorkflowVersion,
+			&i.Status,
+			&i.CreatedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPendingActionRuns = `-- name: ListPendingActionRuns :many
 SELECT ar.id, ar.type, ar.config
 FROM action_runs ar

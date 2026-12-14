@@ -71,14 +71,15 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Manual retry, dead-letter handling | Keep |
 | Stuck-job recovery and action timeouts | ✂️ one recovery loop for actions stuck in `running` |
 
-## Phase 6: Dashboard ⏳
+## Phase 6: Dashboard 🟡
 
-| Item | Scope |
+| Item | Status |
 |---|---|
-| Login, register, organization switcher | Keep |
-| API key management, event explorer | Keep |
-| Workflow list, editor, version history | ✂️ form-based editor |
-| Executions, action status, attempt history, manual retry | Keep |
+| Login, register, organization switcher | ✅ |
+| API key management, event explorer | ✅ |
+| Workflow list, editor, version history | ✅ form-based editor with rollback |
+| Executions, action status | ✅ live updates while running |
+| Attempt history, manual retry | ⏳ with Phase 5 |
 | Analytics | ✂️ a few counts and one chart |
 | Organization settings | ✂️ rename and list members |
 
@@ -113,3 +114,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-14 | Phase 2: event ingestion, idempotency keys, transactional outbox, event listing |
 | 2026-12-14 | Phase 3: workflows with immutable versions, rollback and action config validation |
 | 2026-12-14 | Phase 4: worker process, outbox publisher, RabbitMQ consumer, webhook and email execution |
+| 2026-12-15 | Dashboard: auth, events, workflows, executions, API keys; executions read API |
