@@ -18,6 +18,7 @@ Eventra is business-domain agnostic: it orchestrates and tracks calls to custome
 | Cache and rate limiting | Redis |
 | Frontend | React, TypeScript, Vite, Tailwind CSS |
 | Local email | Mailpit |
+| Metrics | Prometheus, Grafana |
 | Testing | Go testing, httptest, Testcontainers |
 | CI | GitHub Actions |
 
@@ -37,7 +38,9 @@ Eventra/
 │   └── sqlc.yaml
 ├── frontend/                 React dashboard
 ├── infrastructure/
-│   └── docker-compose.yml    Postgres, Redis, RabbitMQ, Mailpit, Adminer
+│   ├── docker-compose.yml    Postgres, Redis, RabbitMQ, Mailpit, Adminer, Prometheus, Grafana
+│   ├── prometheus/           scrape config for the API and worker
+│   └── grafana/              provisioned data source and the Eventra dashboard
 ├── .github/workflows/ci.yml
 └── Makefile
 ```
@@ -54,7 +57,7 @@ Eventra/
 ### Run locally
 
 ```bash
-make up              # start Postgres, Redis, RabbitMQ, Mailpit and Adminer (creates .env from .env.example)
+make up              # start Postgres, Redis, RabbitMQ, Mailpit, Adminer, Prometheus and Grafana (creates .env from .env.example)
 make migrate-up      # apply database migrations
 make run-api         # start the API on http://localhost:8080
 make run-worker      # in another terminal: publish the outbox and run workflow actions
@@ -105,6 +108,10 @@ Local service UIs:
 | RabbitMQ management | http://localhost:15672 |
 | Mailpit inbox | http://localhost:8025 |
 | Adminer (database browser) | http://localhost:8081 |
+| Grafana (Eventra overview dashboard) | http://localhost:3000 |
+| Prometheus | http://localhost:9090 |
+
+Grafana opens the Eventra dashboard without a login; sign in as `admin` with `GRAFANA_ADMIN_PASSWORD` to edit it. It shows data once the API and worker are running: ingest rate, 429s, latency by route, response codes, action outcomes and durations, outbox throughput and retention deletes.
 
 ## Make commands
 
@@ -145,6 +152,7 @@ Settings are read from environment variables. For local development they live in
 | `EVENT_RETENTION_DAYS` | `7` | The worker deletes events older than this, with everything they produced, every hour |
 | `EVENT_RATE_LIMIT_PER_SECOND` | `20` | Events each organization may send per second, on average |
 | `EVENT_RATE_LIMIT_BURST` | `100` | Events an organization may send at once before the per-second limit applies |
+| `API_METRICS_ADDR` / `WORKER_METRICS_ADDR` | `:9464` / `:9465` | Internal addresses serving Prometheus `/metrics`; keep them off the public internet |
 
 ## Documentation
 

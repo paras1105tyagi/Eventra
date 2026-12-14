@@ -75,6 +75,7 @@ internal/
 ├── executions/  event processing, plus the read API for executions and action runs
 ├── httpapi/     router, health checks, request logging
 ├── httpjson/    JSON request decoding and error responses
+├── metrics/     internal /metrics server for Prometheus
 ├── organizations/ organization rename and member list
 ├── outbox/      outbox publisher loop
 ├── queue/       RabbitMQ connection, topology, publishing with confirms
@@ -193,9 +194,15 @@ Eventra's own operators need to see every company; client users never do. This i
 - **Closing an execution:** the transaction that records an action's final result first locks the execution row, then marks the execution succeeded or failed if no actions are left. Doing both in one transaction means a crash cannot leave an execution `running` forever, and the lock stops two actions finishing at the same moment from each assuming the other is still running.
 - **Manual retry:** `POST /api/v1/orgs/{orgID}/executions/{id}/retry` (owners only) reopens a failed execution and gives its failed actions 5 more attempts. Succeeded actions never run again. Anything other than a failed execution returns 409.
 
+### Metrics
+- The API and the worker each serve Prometheus `/metrics` on a separate internal port (`:9464` and `:9465`), not on the public API port, so tenant activity is never exposed to customers.
+- Each module owns its metrics: HTTP requests and latency (`httpapi`), events ingested (`events`), 429s (`ratelimit`), action attempts by type and outcome and their duration (`executions`), outbox rows published (`outbox`) and retention deletes (`retention`).
+- The HTTP route label is the Chi route pattern (`/api/v1/orgs/{orgID}/events/{eventID}`), never the raw path, and unknown paths share one `unmatched` label. Raw paths contain IDs, and every distinct label value is a new time series in Prometheus. No metric carries an organization ID, for the same reason.
+- Prometheus scrapes both every 5 seconds; Grafana is provisioned from files with the data source and an "Eventra overview" dashboard, so `make up` needs no clicking.
+
 ## 5. Local infrastructure
 
-`infrastructure/docker-compose.yml` runs Postgres 18, Redis 8, RabbitMQ 4 (with management UI) and Mailpit. Every service has a healthcheck, data lives in named volumes, and all ports bind to `127.0.0.1` only. The API and frontend run directly on the host.
+`infrastructure/docker-compose.yml` runs Postgres 18, Redis 8, RabbitMQ 4 (with management UI), Mailpit, Adminer, Prometheus and Grafana. Every service has a healthcheck, data lives in named volumes, and all ports bind to `127.0.0.1` only. The API and frontend run directly on the host.
 
 ## 6. Frontend
 
