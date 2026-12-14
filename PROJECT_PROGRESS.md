@@ -90,8 +90,8 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 
 | Item | Scope |
 |---|---|
-| Redis token-bucket rate limiting per tenant, 429 with `Retry-After` | Keep |
-| Fallback when Redis is unavailable | ✂️ basic in-memory limit |
+| Redis token-bucket rate limiting per tenant, 429 with `Retry-After` | ✅ atomic Lua script, per organization, configurable rate and burst |
+| Fallback when Redis is unavailable | ✅ in-memory buckets per API server, logged once |
 | Prometheus metrics and a Grafana dashboard | Keep |
 | OpenTelemetry and Jaeger tracing | 🟡 |
 | Loki | ❌ |
@@ -122,3 +122,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-15 | Demo seed for 6 companies with live traffic; stats API; platform admin; dark theme with charts |
 | 2026-12-15 | Retention job for old events and expired sessions; seed rate and webhook URL options |
 | 2026-12-15 | Phase 6 done: organization settings (rename, members) |
+| 2026-12-15 | Per-organization event rate limiting with Redis and an in-memory fallback |

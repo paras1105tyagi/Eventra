@@ -138,10 +138,13 @@ Settings are read from environment variables. For local development they live in
 | `HTTP_ADDR` | `:8080` | Address the API listens on |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `DATABASE_URL` | required | PostgreSQL connection string |
+| `REDIS_URL` | required by the API | Redis connection string, used for rate limiting |
 | `RABBITMQ_URL` | required by the worker | RabbitMQ connection string |
 | `SMTP_HOST` / `SMTP_PORT` | `localhost` / `1025` | SMTP server the worker sends email through (Mailpit locally) |
 | `EMAIL_FROM` | `no-reply@eventra.local` | Sender address for workflow emails |
 | `EVENT_RETENTION_DAYS` | `7` | The worker deletes events older than this, with everything they produced, every hour |
+| `EVENT_RATE_LIMIT_PER_SECOND` | `20` | Events each organization may send per second, on average |
+| `EVENT_RATE_LIMIT_BURST` | `100` | Events an organization may send at once before the per-second limit applies |
 
 ## Documentation
 

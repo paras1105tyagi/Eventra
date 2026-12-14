@@ -78,6 +78,7 @@ internal/
 ├── organizations/ organization rename and member list
 ├── outbox/      outbox publisher loop
 ├── queue/       RabbitMQ connection, topology, publishing with confirms
+├── ratelimit/   per-organization token buckets in Redis, with an in-memory fallback
 ├── retention/   hourly cleanup of old events and expired sessions
 ├── stats/       dashboard aggregates per organization and across the platform
 ├── testutil/    Testcontainers Postgres for integration tests
@@ -160,6 +161,7 @@ Eventra's own operators need to see every company; client users never do. This i
 - The payload is kept as raw JSON (`json.RawMessage`) and stored as JSONB, so numbers are never re-encoded or rounded.
 - **Idempotency:** an optional `Idempotency-Key` header (printable ASCII, up to 255 characters). A unique `(organization_id, idempotency_key)` constraint and `INSERT ... ON CONFLICT DO NOTHING` let Postgres guarantee one event per key, even for concurrent retries. A SHA-256 hash of the event name and compacted payload is stored, so a retry with the same request returns the original event (200), and the same key with a different request returns 409. A new event returns 202.
 - **Transactional outbox:** the event and its `outbox` row are written in one transaction, so an accepted event can never be lost before it is published. A partial index on unpublished rows keeps the publisher's lookup fast.
+- **Rate limiting:** each organization gets a token bucket in Redis: `EVENT_RATE_LIMIT_BURST` tokens (default 100), refilled at `EVENT_RATE_LIMIT_PER_SECOND` (default 20). Each event takes a token; with none left the API answers 429 with `Retry-After` in seconds, and `X-RateLimit-Limit` / `X-RateLimit-Remaining` headers on every response. The check runs after the API key is verified, so the limit is per organization, not per IP or per key. The bucket update is one Lua script, which Redis runs atomically, so concurrent API servers cannot over-spend a bucket, and it uses Redis's clock so servers with skewed clocks agree. Each bucket expires once it would be full again, so idle tenants cost no memory. If Redis fails or takes over 200 ms, the API falls back to an in-memory bucket per organization and logs it once; limits then apply per API server instead of globally until Redis recovers. Rejected events are never stored.
 - **Listing:** cursor pagination (`id < cursor`, newest first). UUIDv7 IDs are time-ordered, so the cursor is just the last ID. The list omits payloads; one event is fetched with its payload by ID.
 
 ### Workflows
