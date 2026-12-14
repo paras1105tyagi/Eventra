@@ -33,6 +33,12 @@ func TestRequestMetricsUseRoutePatterns(t *testing.T) {
 	for _, path := range paths {
 		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
 	}
+	for _, method := range []string{"FOO1", "FOO2", "BREW"} {
+		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/healthz", nil))
+	}
+	if got := testutil.ToFloat64(requestsTotal.WithLabelValues("OTHER", "unmatched", "405")); got != 3 {
+		t.Errorf("requests with unknown methods = %v, want 3 under OTHER", got)
+	}
 
 	pattern := "/api/v1/orgs/{orgID}/events/{eventID}"
 	if got := testutil.ToFloat64(requestsTotal.WithLabelValues(http.MethodGet, pattern, "418")); got != 2 {
@@ -46,7 +52,7 @@ func TestRequestMetricsUseRoutePatterns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("collect metrics: %v", err)
 	}
-	for _, raw := range []string{"0193f7a1", "12345"} {
+	for _, raw := range []string{"0193f7a1", "12345", "FOO1", "BREW"} {
 		if strings.Contains(string(out), raw) {
 			t.Errorf("metrics contain raw path segment %q:\n%s", raw, out)
 		}

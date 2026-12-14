@@ -24,6 +24,14 @@ var (
 	}, []string{"method", "route"})
 )
 
+func methodLabel(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return method
+	}
+	return "OTHER"
+}
+
 func routePattern(r *http.Request) string {
 	if rctx := chi.RouteContext(r.Context()); rctx != nil {
 		if pattern := rctx.RoutePattern(); pattern != "" {
@@ -47,8 +55,9 @@ func requestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 			}
 			elapsed := time.Since(start)
 			route := routePattern(r)
-			requestsTotal.WithLabelValues(r.Method, route, strconv.Itoa(status)).Inc()
-			requestDuration.WithLabelValues(r.Method, route).Observe(elapsed.Seconds())
+			method := methodLabel(r.Method)
+			requestsTotal.WithLabelValues(method, route, strconv.Itoa(status)).Inc()
+			requestDuration.WithLabelValues(method, route).Observe(elapsed.Seconds())
 
 			logger.Info("http request",
 				"method", r.Method,
