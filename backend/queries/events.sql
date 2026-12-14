@@ -15,7 +15,7 @@ INSERT INTO outbox (event_id)
 VALUES ($1);
 
 -- name: ListEvents :many
-SELECT id, event_name, received_at
+SELECT id, event_name, idempotency_key, received_at
 FROM events
 WHERE organization_id = sqlc.arg('organization_id')
   AND (sqlc.narg('event_name')::text IS NULL OR event_name = sqlc.narg('event_name'))

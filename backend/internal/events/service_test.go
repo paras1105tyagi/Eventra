@@ -256,6 +256,23 @@ func TestServiceListAndGet(t *testing.T) {
 		}
 	})
 
+	t.Run("includes the idempotency key when one was sent", func(t *testing.T) {
+		tenant := createTenant(t, pool, "Keys")
+		if _, _, err := service.Ingest(ctx, input(tenant, "order.created", `{}`, "order-42")); err != nil {
+			t.Fatalf("Ingest() returned error: %v", err)
+		}
+		if _, _, err := service.Ingest(ctx, input(tenant, "order.created", `{}`, "")); err != nil {
+			t.Fatalf("Ingest() returned error: %v", err)
+		}
+		events, err := service.List(ctx, tenant.orgID, ListParams{Limit: 50})
+		if err != nil {
+			t.Fatalf("List() returned error: %v", err)
+		}
+		if len(events) != 2 || events[0].IdempotencyKey != nil || events[1].IdempotencyKey == nil || *events[1].IdempotencyKey != "order-42" {
+			t.Errorf("events = %+v, want the key on the first event only", events)
+		}
+	})
+
 	t.Run("filters by event name", func(t *testing.T) {
 		events, err := service.List(ctx, acme.orgID, ListParams{EventName: "order.paid", Limit: 50})
 		if err != nil {

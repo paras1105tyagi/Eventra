@@ -123,7 +123,7 @@ func (q *Queries) InsertOutbox(ctx context.Context, eventID uuid.UUID) error {
 }
 
 const listEvents = `-- name: ListEvents :many
-SELECT id, event_name, received_at
+SELECT id, event_name, idempotency_key, received_at
 FROM events
 WHERE organization_id = $1
   AND ($2::text IS NULL OR event_name = $2)
@@ -140,9 +140,10 @@ type ListEventsParams struct {
 }
 
 type ListEventsRow struct {
-	ID         uuid.UUID
-	EventName  string
-	ReceivedAt time.Time
+	ID             uuid.UUID
+	EventName      string
+	IdempotencyKey *string
+	ReceivedAt     time.Time
 }
 
 func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error) {
@@ -159,7 +160,12 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 	var items []ListEventsRow
 	for rows.Next() {
 		var i ListEventsRow
-		if err := rows.Scan(&i.ID, &i.EventName, &i.ReceivedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.EventName,
+			&i.IdempotencyKey,
+			&i.ReceivedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

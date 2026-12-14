@@ -159,7 +159,7 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, params ListParams) 
 
 	events := make([]Event, 0, len(rows))
 	for _, row := range rows {
-		events = append(events, Event{ID: row.ID, EventName: row.EventName, ReceivedAt: row.ReceivedAt})
+		events = append(events, Event{ID: row.ID, EventName: row.EventName, IdempotencyKey: row.IdempotencyKey, ReceivedAt: row.ReceivedAt})
 	}
 	return events, nil
 }
