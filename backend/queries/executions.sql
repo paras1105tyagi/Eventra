@@ -85,6 +85,12 @@ WHERE e.id = $1
   AND e.status = 'running'
   AND NOT EXISTS (SELECT 1 FROM action_runs ar WHERE ar.execution_id = e.id AND ar.status IN ('pending', 'running'));
 
+-- name: LockExecutionForUpdate :exec
+SELECT 1
+FROM executions
+WHERE id = $1
+FOR UPDATE;
+
 -- name: LockExecution :one
 SELECT status
 FROM executions

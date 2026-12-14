@@ -450,6 +450,18 @@ func (q *Queries) LockExecution(ctx context.Context, arg LockExecutionParams) (s
 	return status, err
 }
 
+const lockExecutionForUpdate = `-- name: LockExecutionForUpdate :exec
+SELECT 1
+FROM executions
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) LockExecutionForUpdate(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockExecutionForUpdate, id)
+	return err
+}
+
 const matchWorkflows = `-- name: MatchWorkflows :many
 SELECT w.id AS workflow_id, v.id AS version_id, v.actions
 FROM workflows w

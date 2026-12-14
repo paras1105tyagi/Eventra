@@ -28,7 +28,6 @@ const (
 
 	maxParallelActions = 10
 	maxErrorLength     = 500
-	maxClaimPerEvent   = 1000
 	actionTimeout      = 30 * time.Second
 	leaseDuration      = 2 * time.Minute
 	retryBaseDelay     = 2 * time.Second
@@ -77,11 +76,18 @@ func (p *Processor) ProcessEvent(ctx context.Context, eventID uuid.UUID) error {
 		return err
 	}
 
-	runs, err := p.claim(ctx, &eventID, maxClaimPerEvent)
-	if err != nil {
-		return err
+	for {
+		runs, err := p.claim(ctx, &eventID, maxParallelActions)
+		if err != nil {
+			return err
+		}
+		if len(runs) == 0 {
+			return nil
+		}
+		if err := p.runAll(ctx, runs); err != nil {
+			return err
+		}
 	}
-	return p.runAll(ctx, runs)
 }
 
 func (p *Processor) RunDue(ctx context.Context, limit int) (int, error) {
@@ -223,12 +229,6 @@ func (p *Processor) runOne(ctx context.Context, run db.ClaimActionRunsRow) error
 		"duration", time.Since(started),
 	)
 
-	if outcome == outcomeLeaseLost {
-		return nil
-	}
-	if err := db.New(p.pool).FinishExecution(ctx, run.ExecutionID); err != nil {
-		return fmt.Errorf("finish execution: %w", err)
-	}
 	return nil
 }
 
@@ -247,6 +247,10 @@ func (p *Processor) record(ctx context.Context, run db.ClaimActionRunsRow, start
 	defer tx.Rollback(ctx)
 
 	queries := db.New(tx)
+
+	if err := queries.LockExecutionForUpdate(ctx, run.ExecutionID); err != nil {
+		return "", fmt.Errorf("lock execution: %w", err)
+	}
 
 	var errMsg *string
 	if execErr != nil {
@@ -291,6 +295,12 @@ func (p *Processor) record(ctx context.Context, run db.ClaimActionRunsRow, start
 	})
 	if err != nil {
 		return "", fmt.Errorf("record attempt: %w", err)
+	}
+
+	if outcome != outcomeRetryScheduled {
+		if err := queries.FinishExecution(ctx, run.ExecutionID); err != nil {
+			return "", fmt.Errorf("finish execution: %w", err)
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

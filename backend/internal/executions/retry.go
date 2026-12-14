@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	retryBatchSize    = 20
+	retryBatchSize    = maxParallelActions
 	retryPollInterval = time.Second
 )
 

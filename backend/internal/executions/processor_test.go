@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -497,6 +498,52 @@ func TestProcessor(t *testing.T) {
 		}
 	})
 
+	t.Run("the last result and the execution status are saved together", func(t *testing.T) {
+		tenant := testutil.NewTenant(t, pool, "Atomic")
+		fx.workflow(t, tenant, "Single", "order.created", "https://a.com/only")
+		eventID := fx.event(t, tenant, "order.created")
+
+		processor := newTestProcessor(pool, &fakeExecutor{}, noBackoff)
+		if err := processor.prepare(ctx, mustEvent(t, pool, eventID)); err != nil {
+			t.Fatalf("prepare: %v", err)
+		}
+		runs, err := processor.claim(ctx, &eventID, 10)
+		if err != nil || len(runs) != 1 {
+			t.Fatalf("claim() = %d runs, %v; want 1 run", len(runs), err)
+		}
+
+		outcome, err := processor.record(ctx, runs[0], time.Now(), nil)
+		if err != nil || outcome != outcomeSucceeded {
+			t.Fatalf("record() = %q, %v; want succeeded", outcome, err)
+		}
+		if got := fx.executions(t, eventID); got[0].status != StatusSucceeded {
+			t.Errorf("execution status = %q right after the last result was saved, want succeeded", got[0].status)
+		}
+	})
+
+	t.Run("never leases more actions than it can run at once", func(t *testing.T) {
+		tenant := testutil.NewTenant(t, pool, "Wide event")
+		for w := range 3 {
+			urls := make([]string, 10)
+			for i := range urls {
+				urls[i] = fmt.Sprintf("https://a.com/%d/%d", w, i)
+			}
+			fx.workflow(t, tenant, fmt.Sprintf("Wide %d", w), "order.created", urls...)
+		}
+		eventID := fx.event(t, tenant, "order.created")
+
+		probe := &leaseProbe{pool: pool, orgID: tenant.OrgID}
+		if err := newTestProcessor(pool, probe, noBackoff).ProcessEvent(ctx, eventID); err != nil {
+			t.Fatalf("ProcessEvent() returned error: %v", err)
+		}
+		if probe.calls != 30 {
+			t.Errorf("ran %d actions, want 30", probe.calls)
+		}
+		if probe.maxLeased > maxParallelActions {
+			t.Errorf("up to %d actions were leased at once, want at most %d", probe.maxLeased, maxParallelActions)
+		}
+	})
+
 	t.Run("events without matching workflows and deleted events are fine", func(t *testing.T) {
 		tenant := testutil.NewTenant(t, pool, "Quiet")
 		eventID := fx.event(t, tenant, "nothing.listens")
@@ -513,6 +560,30 @@ func TestProcessor(t *testing.T) {
 			t.Error("something ran for an event no workflow listens to")
 		}
 	})
+}
+
+type leaseProbe struct {
+	pool      *pgxpool.Pool
+	orgID     uuid.UUID
+	mu        sync.Mutex
+	calls     int
+	maxLeased int
+}
+
+func (l *leaseProbe) Execute(ctx context.Context, actionType string, config json.RawMessage, delivery actions.Delivery) error {
+	var leased int
+	if err := l.pool.QueryRow(ctx, `
+		SELECT count(*)
+		FROM action_runs ar
+		JOIN executions e ON e.id = ar.execution_id
+		WHERE ar.status = 'running' AND e.organization_id = $1`, l.orgID).Scan(&leased); err != nil {
+		return err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.calls++
+	l.maxLeased = max(l.maxLeased, leased)
+	return nil
 }
 
 func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
