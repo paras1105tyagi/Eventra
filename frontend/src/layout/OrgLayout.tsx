@@ -1,4 +1,4 @@
-import { Activity, Building2, KeyRound, LayoutDashboard, Radio, Workflow } from 'lucide-react'
+import { Activity, Building2, KeyRound, LayoutDashboard, Radio, Settings, Workflow } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router'
 import { OrgContext } from '../auth/OrgContext'
 import { useSession } from '../auth/useAuth'
@@ -23,6 +23,7 @@ export function OrgLayout() {
     { to: `${base}/workflows`, label: 'Workflows', icon: Workflow },
     { to: `${base}/executions`, label: 'Executions', icon: Activity },
     { to: `${base}/api-keys`, label: 'API keys', icon: KeyRound },
+    { to: `${base}/settings`, label: 'Settings', icon: Settings },
   ]
 
   const context =

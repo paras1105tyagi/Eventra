@@ -12,6 +12,7 @@ export interface AuthContextValue {
   register: (email: string, password: string, organizationName: string) => Promise<Session>
   logout: () => Promise<void>
   refresh: () => void
+  renameOrganization: (id: string, name: string) => void
 }
 
 
@@ -69,6 +70,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setVersion((v) => v + 1)
   }, [])
 
-  const value = useMemo(() => ({ state, login, register, logout, refresh }), [state, login, register, logout, refresh])
+  const renameOrganization = useCallback((id: string, name: string) => {
+    setState((prev) =>
+      prev.status === 'authenticated'
+        ? {
+            status: 'authenticated',
+            session: { ...prev.session, organizations: prev.session.organizations.map((o) => (o.id === id ? { ...o, name } : o)) },
+          }
+        : prev,
+    )
+  }, [])
+
+  const value = useMemo(
+    () => ({ state, login, register, logout, refresh, renameOrganization }),
+    [state, login, register, logout, refresh, renameOrganization],
+  )
   return <AuthContext value={value}>{children}</AuthContext>
 }

@@ -13,6 +13,7 @@ import { ExecutionsPage } from './pages/ExecutionsPage'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { OverviewPage } from './pages/OverviewPage'
+import { SettingsPage } from './pages/SettingsPage'
 import { EditWorkflowPage, NewWorkflowPage } from './pages/WorkflowEditorPage'
 import { WorkflowDetailPage } from './pages/WorkflowDetailPage'
 import { WorkflowsPage } from './pages/WorkflowsPage'
@@ -64,6 +65,7 @@ function App() {
             <Route path="executions" element={<ExecutionsPage />} />
             <Route path="executions/:executionId" element={<ExecutionDetailPage />} />
             <Route path="api-keys" element={<ApiKeysPage />} />
+            <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route

@@ -174,3 +174,10 @@ export interface PlatformOrganization {
 export interface PlatformStats extends Stats {
   organizations: PlatformOrganization[]
 }
+
+export interface Member {
+  user_id: string
+  email: string
+  role: Role
+  joined_at: string
+}

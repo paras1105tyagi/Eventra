@@ -12,6 +12,7 @@ import type {
   Session,
   StatsRange,
   User,
+  Member,
   Membership,
   Workflow,
   WorkflowInput,
@@ -116,4 +117,11 @@ export const statsApi = {
   org: (orgId: string, range: StatsRange, signal?: AbortSignal) =>
     request<OrgStats>(`/orgs/${seg(orgId)}/stats${query({ range })}`, { signal }),
   platform: (range: StatsRange, signal?: AbortSignal) => request<PlatformStats>(`/admin/stats${query({ range })}`, { signal }),
+}
+
+export const organizationsApi = {
+  members: (orgId: string, signal?: AbortSignal) =>
+    request<{ members: Member[] }>(`/orgs/${seg(orgId)}/members`, { signal }).then((r) => r.members),
+  rename: (orgId: string, name: string) =>
+    request<{ id: string; name: string; created_at: string }>(`/orgs/${seg(orgId)}`, { method: 'PATCH', body: { name } }),
 }

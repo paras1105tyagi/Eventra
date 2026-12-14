@@ -1,5 +1,6 @@
 export const limits = {
   workflowName: 100,
+  organizationName: 100,
   apiKeyName: 100,
   actions: 10,
   url: 2048,
