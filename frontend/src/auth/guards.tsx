@@ -4,7 +4,9 @@ import { Alert } from '../components/Alert'
 import { Button } from '../components/Button'
 import { LoadingBlock } from '../components/Spinner'
 import { errorMessage } from '../lib/api'
-import { useAuth } from './useAuth'
+import type { Session } from '../lib/types'
+import { NotFound } from '../pages/NotFound'
+import { useAuth, useSession } from './useAuth'
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { state, refresh } = useAuth()
@@ -32,11 +34,30 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return children
 }
 
-function redirectTarget(state: unknown): string {
-  if (typeof state === 'object' && state !== null && 'from' in state && typeof state.from === 'string' && state.from.startsWith('/') && !state.from.startsWith('//')) {
-    return state.from
+function redirectTarget(state: unknown, session: Session): string {
+  if (typeof state !== 'object' || state === null || !('from' in state) || typeof state.from !== 'string') {
+    return '/'
   }
-  return '/'
+  const from = state.from
+  if (!from.startsWith('/') || from.startsWith('//')) {
+    return '/'
+  }
+  if (from.startsWith('/admin')) {
+    return session.user.is_platform_admin ? from : '/'
+  }
+  const orgId = /^\/orgs\/([^/?#]+)/.exec(from)?.[1]
+  if (orgId && !session.organizations.some((o) => o.id === orgId)) {
+    return '/'
+  }
+  return from
+}
+
+export function RequirePlatformAdmin({ children }: { children: ReactNode }) {
+  const session = useSession()
+  if (!session.user.is_platform_admin) {
+    return <NotFound />
+  }
+  return children
 }
 
 export function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
@@ -46,7 +67,7 @@ export function RedirectIfAuthenticated({ children }: { children: ReactNode }) {
     return <LoadingBlock />
   }
   if (state.status === 'authenticated') {
-    return <Navigate to={redirectTarget(location.state)} replace />
+    return <Navigate to={redirectTarget(location.state, state.session)} replace />
   }
   return children
 }

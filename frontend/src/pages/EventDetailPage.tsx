@@ -24,7 +24,8 @@ export function EventDetailPage() {
     executionsApi.list(org.id, { eventId }, signal),
   )
   const running = executions.data?.items.some((e) => e.status === 'running') ?? false
-  useInterval(executions.reload, running ? 2000 : null)
+  const waiting = executions.data?.items.length === 0
+  useInterval(executions.refresh, running ? 2000 : waiting ? 5000 : null)
 
   if (event.error instanceof ApiError && event.error.status === 404) {
     return <NotFound message="This event does not exist in this organization." />

@@ -3,6 +3,7 @@ export type Role = 'owner' | 'member'
 export interface User {
   id: string
   email: string
+  is_platform_admin: boolean
   created_at: string
 }
 
@@ -123,4 +124,53 @@ export interface Execution {
 export interface Page<T> {
   items: T[]
   nextCursor: string | null
+}
+
+export type StatsRange = '1h' | '24h' | '7d'
+
+export interface StatsTotals {
+  events: number
+  executions: number
+  succeeded: number
+  failed: number
+  running: number
+  success_rate: number | null
+}
+
+export interface StatsPoint {
+  start: string
+  succeeded: number
+  failed: number
+  running: number
+}
+
+export interface Stats {
+  range: StatsRange
+  step_seconds: number
+  totals: StatsTotals
+  actions: { first_try: number; recovered: number; failed: number; in_progress: number }
+  series: StatsPoint[]
+}
+
+export interface OrgStats extends Stats {
+  workflows: { id: string; name: string; total: number; succeeded: number; failed: number }[]
+  failing_actions: { type: string; target: string; failures: number; last_error: string }[]
+}
+
+export interface PlatformOrganization {
+  id: string
+  name: string
+  created_at: string
+  members: number
+  events: number
+  executions: number
+  succeeded: number
+  failed: number
+  running: number
+  success_rate: number | null
+  last_event_at: string | null
+}
+
+export interface PlatformStats extends Stats {
+  organizations: PlatformOrganization[]
 }

@@ -7,7 +7,10 @@ import type {
   Execution,
   ExecutionStatus,
   Page,
+  OrgStats,
+  PlatformStats,
   Session,
+  StatsRange,
   User,
   Membership,
   Workflow,
@@ -107,4 +110,10 @@ export const executionsApi = {
     request<Execution>(`/orgs/${seg(orgId)}/executions/${seg(executionId)}`, { signal }),
   retry: (orgId: string, executionId: string) =>
     request<Execution>(`/orgs/${seg(orgId)}/executions/${seg(executionId)}/retry`, { method: 'POST' }),
+}
+
+export const statsApi = {
+  org: (orgId: string, range: StatsRange, signal?: AbortSignal) =>
+    request<OrgStats>(`/orgs/${seg(orgId)}/stats${query({ range })}`, { signal }),
+  platform: (range: StatsRange, signal?: AbortSignal) => request<PlatformStats>(`/admin/stats${query({ range })}`, { signal }),
 }

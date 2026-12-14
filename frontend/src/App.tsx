@@ -1,7 +1,9 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth/AuthContext'
-import { RedirectIfAuthenticated, RequireAuth } from './auth/guards'
+import { RedirectIfAuthenticated, RequireAuth, RequirePlatformAdmin } from './auth/guards'
+import { AdminLayout } from './layout/AdminLayout'
 import { OrgLayout } from './layout/OrgLayout'
+import { AdminDashboardPage } from './pages/AdminDashboardPage'
 import { ApiKeysPage } from './pages/ApiKeysPage'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
 import { EventDetailPage } from './pages/EventDetailPage'
@@ -62,6 +64,19 @@ function App() {
             <Route path="executions" element={<ExecutionsPage />} />
             <Route path="executions/:executionId" element={<ExecutionDetailPage />} />
             <Route path="api-keys" element={<ApiKeysPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+          <Route
+            path="/admin"
+            element={
+              <RequireAuth>
+                <RequirePlatformAdmin>
+                  <AdminLayout />
+                </RequirePlatformAdmin>
+              </RequireAuth>
+            }
+          >
+            <Route index element={<AdminDashboardPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
           <Route path="/orgs" element={<Navigate to="/" replace />} />

@@ -90,12 +90,12 @@ function NewKeyDialog({ apiKey, onClose }: { apiKey: CreatedApiKey | null; onClo
         <div className="space-y-4">
           <Alert tone="warning">This is the only time the full key is shown. Store it somewhere safe.</Alert>
           <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-md bg-slate-100 px-3 py-2 font-mono text-xs text-slate-900">{apiKey.key}</code>
+            <code className="min-w-0 flex-1 truncate rounded-md bg-slate-800 px-3 py-2 font-mono text-xs text-slate-100">{apiKey.key}</code>
             <CopyButton value={apiKey.key} />
           </div>
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-medium text-slate-500">Send a test event</p>
+              <p className="text-xs font-medium text-slate-400">Send a test event</p>
               <CopyButton value={exampleRequest(apiKey.key)} label="Copy command" />
             </div>
             <CodeBlock value={exampleRequest(apiKey.key)} />
@@ -123,8 +123,8 @@ export function ApiKeysPage() {
   }
 
   const columns: Column<ApiKey>[] = [
-    { header: 'Name', cell: (k) => <span className="font-medium text-slate-900">{k.name}</span> },
-    { header: 'Key', cell: (k) => <span className="font-mono text-xs text-slate-500">{k.prefix}…</span> },
+    { header: 'Name', cell: (k) => <span className="font-medium text-slate-100">{k.name}</span> },
+    { header: 'Key', cell: (k) => <span className="font-mono text-xs text-slate-400">{k.prefix}…</span> },
     { header: 'Status', cell: (k) => (k.revoked_at ? <Badge tone="rose">revoked</Badge> : <Badge tone="emerald">active</Badge>) },
     { header: 'Created', cell: (k) => <RelativeTime iso={k.created_at} /> },
     ...(isOwner
@@ -194,7 +194,7 @@ export function ApiKeysPage() {
         title="Revoke API key?"
         message={
           <>
-            Requests using <strong className="font-medium text-slate-900">{revoking?.name}</strong> will be rejected immediately. This cannot be undone.
+            Requests using <strong className="font-medium text-slate-100">{revoking?.name}</strong> will be rejected immediately. This cannot be undone.
           </>
         }
         confirmLabel="Revoke key"

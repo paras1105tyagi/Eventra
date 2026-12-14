@@ -24,8 +24,8 @@ export function ExecutionTable({ executions, showEvent = true }: { executions: E
     {
       header: 'Workflow',
       cell: (e) => (
-        <span className="font-medium text-slate-900">
-          {e.workflow_name} <span className="font-normal text-slate-400">v{e.workflow_version}</span>
+        <span className="font-medium text-slate-100">
+          {e.workflow_name} <span className="font-normal text-slate-500">v{e.workflow_version}</span>
         </span>
       ),
     },

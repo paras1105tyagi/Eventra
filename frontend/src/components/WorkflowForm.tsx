@@ -134,16 +134,16 @@ export function WorkflowForm({ initial, submitLabel, pending, error, onSubmit, o
         flush
       >
         {actions.length === 0 ? (
-          <p className={`px-5 py-8 text-center text-sm ${submitted ? 'text-rose-600' : 'text-slate-500'}`}>Add at least one action.</p>
+          <p className={`px-5 py-8 text-center text-sm ${submitted ? 'text-rose-400' : 'text-slate-400'}`}>Add at least one action.</p>
         ) : (
-          <ol className="divide-y divide-slate-100">
+          <ol className="divide-y divide-slate-800/70">
             {actions.map((action, index) => {
               const errors = errorsByAction[index]
               return (
                 <li key={action.key} className="px-5 py-4">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="grid size-6 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{index + 1}</span>
+                      <span className="grid size-6 place-items-center rounded-full bg-slate-800 text-xs font-semibold text-slate-400">{index + 1}</span>
                       <Badge tone="indigo">{action.type}</Badge>
                     </div>
                     <div className="flex items-center gap-1">

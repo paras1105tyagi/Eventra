@@ -25,12 +25,12 @@ function ActionList({ version }: { version: WorkflowVersion }) {
     <ol className="space-y-2">
       {version.actions.map((action, i) => (
         <li key={i} className="flex items-center gap-3 text-sm">
-          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600">{i + 1}</span>
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-800 text-xs font-semibold text-slate-400">{i + 1}</span>
           <Badge tone="indigo">{action.type}</Badge>
-          <span className="min-w-0 truncate font-mono text-xs text-slate-600">
+          <span className="min-w-0 truncate font-mono text-xs text-slate-400">
             {actionTarget(action.type, action.config as unknown as Record<string, unknown>)}
           </span>
-          {action.type === 'email' && <span className="truncate text-xs text-slate-500">“{action.config.subject}”</span>}
+          {action.type === 'email' && <span className="truncate text-xs text-slate-400">“{action.config.subject}”</span>}
         </li>
       ))}
     </ol>
@@ -88,13 +88,13 @@ export function WorkflowDetailPage() {
     {
       header: 'Version',
       cell: (v) => (
-        <span className="flex items-center gap-2 font-medium text-slate-900">
+        <span className="flex items-center gap-2 font-medium text-slate-100">
           v{v.version} {v.id === activeId && <Badge tone="emerald">active</Badge>}
         </span>
       ),
     },
     { header: 'Trigger', cell: (v) => <span className="font-mono text-xs">{v.event_name}</span> },
-    { header: 'Actions', cell: (v) => <span className="text-xs text-slate-600">{v.actions.map((a) => a.type).join(', ')}</span> },
+    { header: 'Actions', cell: (v) => <span className="text-xs text-slate-400">{v.actions.map((a) => a.type).join(', ')}</span> },
     { header: 'Created', cell: (v) => <RelativeTime iso={v.created_at} /> },
     ...(isOwner
       ? [
@@ -167,7 +167,7 @@ export function WorkflowDetailPage() {
                   ]}
                 />
                 <div>
-                  <h3 className="text-xs font-medium tracking-wide text-slate-500 uppercase">Actions</h3>
+                  <h3 className="text-xs font-medium tracking-wide text-slate-400 uppercase">Actions</h3>
                   <div className="mt-2">
                     <ActionList version={data.active_version} />
                   </div>
@@ -194,7 +194,7 @@ export function WorkflowDetailPage() {
         title="Archive workflow?"
         message={
           <>
-            <strong className="font-medium text-slate-900">{data?.name}</strong> will stop running and disappear from the list. Past executions are kept.
+            <strong className="font-medium text-slate-100">{data?.name}</strong> will stop running and disappear from the list. Past executions are kept.
           </>
         }
         confirmLabel="Archive"

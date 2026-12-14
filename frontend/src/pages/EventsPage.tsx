@@ -22,6 +22,11 @@ export function EventsPage() {
   const [params, setParams] = useSearchParams()
   const eventName = params.get('event_name') ?? ''
   const [draft, setDraft] = useState(eventName)
+  const [draftFor, setDraftFor] = useState(eventName)
+  if (draftFor !== eventName) {
+    setDraftFor(eventName)
+    setDraft(eventName)
+  }
 
   const fetchPage = useCallback(
     (cursor: string | null, signal: AbortSignal) => eventsApi.list(org.id, { eventName, cursor }, signal),
@@ -39,7 +44,7 @@ export function EventsPage() {
     {
       header: 'Event',
       cell: (e) => (
-        <Link to={orgPath(`/events/${e.id}`)} className="font-mono text-xs font-medium text-slate-900 hover:underline" onClick={(ev) => ev.stopPropagation()}>
+        <Link to={orgPath(`/events/${e.id}`)} className="font-mono text-xs font-medium text-slate-100 hover:underline" onClick={(ev) => ev.stopPropagation()}>
           {e.event_name}
         </Link>
       ),
@@ -47,7 +52,7 @@ export function EventsPage() {
     { header: 'ID', cell: (e) => <IdText id={e.id} /> },
     {
       header: 'Idempotency key',
-      cell: (e) => (e.idempotency_key ? <span className="font-mono text-xs">{e.idempotency_key}</span> : <span className="text-slate-400">—</span>),
+      cell: (e) => (e.idempotency_key ? <span className="font-mono text-xs">{e.idempotency_key}</span> : <span className="text-slate-500">—</span>),
       className: 'max-w-xs truncate',
     },
     { header: 'Received', cell: (e) => <RelativeTime iso={e.received_at} /> },
@@ -75,7 +80,7 @@ export function EventsPage() {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Filter by exact event name, e.g. order.created"
-            className="block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="block w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm shadow-sm placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
         <Button type="submit" variant="secondary">
@@ -108,7 +113,7 @@ export function EventsPage() {
                 ) : (
                   <>
                     Send your first event with an API key. See{' '}
-                    <Link to={orgPath('/api-keys')} className="font-medium text-indigo-600 hover:text-indigo-500">
+                    <Link to={orgPath('/api-keys')} className="font-medium text-indigo-400 hover:text-indigo-300">
                       API keys
                     </Link>{' '}
                     for an example request.

@@ -5,10 +5,10 @@ import { Button } from './Button'
 type Tone = 'error' | 'success' | 'info' | 'warning'
 
 const tones: Record<Tone, string> = {
-  error: 'border-rose-200 bg-rose-50 text-rose-800',
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  info: 'border-sky-200 bg-sky-50 text-sky-800',
-  warning: 'border-amber-200 bg-amber-50 text-amber-900',
+  error: 'border-rose-500/30 bg-rose-500/10 text-rose-200',
+  success: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
+  info: 'border-sky-500/30 bg-sky-500/10 text-sky-200',
+  warning: 'border-amber-500/30 bg-amber-500/10 text-amber-100',
 }
 
 export function Alert({ tone = 'info', children }: { tone?: Tone; children: ReactNode }) {

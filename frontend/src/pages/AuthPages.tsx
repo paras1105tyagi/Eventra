@@ -10,13 +10,14 @@ import { useAction, useDocumentTitle } from '../lib/hooks'
 function AuthShell({ title, footer, children }: { title: string; footer: ReactNode; children: ReactNode }) {
   useDocumentTitle(title)
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12">
-      <Logo className="text-xl text-slate-900" />
-      <div className="mt-8 w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-lg font-semibold text-slate-900">{title}</h1>
+    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
+      <Logo className="text-xl text-slate-50" />
+      <p className="mt-3 text-sm text-slate-400">Event ingestion and workflow automation</p>
+      <div className="mt-8 w-full max-w-sm rounded-2xl border border-white/10 bg-slate-900/70 p-7 shadow-2xl shadow-indigo-950/50 backdrop-blur">
+        <h1 className="text-lg font-semibold text-slate-100">{title}</h1>
         <div className="mt-5">{children}</div>
       </div>
-      <p className="mt-6 text-sm text-slate-500">{footer}</p>
+      <p className="mt-6 text-sm text-slate-400">{footer}</p>
     </div>
   )
 }
@@ -38,7 +39,7 @@ export function LoginPage() {
       footer={
         <>
           New here?{' '}
-          <Link to="/register" className="font-medium text-indigo-600 hover:text-indigo-500">
+          <Link to="/register" className="font-medium text-indigo-400 hover:text-indigo-300">
             Create an account
           </Link>
         </>
@@ -90,7 +91,7 @@ export function RegisterPage() {
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/login" className="font-medium text-indigo-600 hover:text-indigo-500">
+          <Link to="/login" className="font-medium text-indigo-400 hover:text-indigo-300">
             Sign in
           </Link>
         </>

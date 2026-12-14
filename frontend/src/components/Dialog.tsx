@@ -36,14 +36,14 @@ export function Dialog({ open, title, onClose, children, footer, size = 'md' }: 
         onClose()
       }}
       aria-labelledby={titleId}
-      className={`m-auto w-full ${size === 'lg' ? 'max-w-2xl' : 'max-w-md'} rounded-lg p-0 shadow-xl backdrop:bg-slate-900/40`}
+      className={`m-auto w-full ${size === 'lg' ? 'max-w-2xl' : 'max-w-md'} rounded-xl border border-white/10 bg-slate-900 p-0 text-slate-200 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm`}
     >
       {open && (
         <div className="p-6">
-          <h2 id={titleId} className="text-base font-semibold text-slate-900">
+          <h2 id={titleId} className="text-base font-semibold text-slate-100">
             {title}
           </h2>
-          <div className="mt-3 text-sm text-slate-600">{children}</div>
+          <div className="mt-3 text-sm text-slate-400">{children}</div>
           {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
         </div>
       )}

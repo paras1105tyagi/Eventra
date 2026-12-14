@@ -14,6 +14,7 @@ export interface QueryResult<T> {
   error: unknown
   loading: boolean
   reload: () => void
+  refresh: () => void
 }
 
 export function useQuery<T>(key: string, load: (signal: AbortSignal) => Promise<T>): QueryResult<T> {
@@ -42,6 +43,11 @@ export function useQuery<T>(key: string, load: (signal: AbortSignal) => Promise<
     error: settled ? result.error : undefined,
     loading: !settled,
     reload,
+    refresh: () => {
+      if (settled) {
+        reload()
+      }
+    },
   }
 }
 
@@ -50,6 +56,7 @@ interface ListResultState<T> {
   version: number
   items: T[]
   nextCursor: string | null
+  pages: number
   error: unknown
 }
 
@@ -60,6 +67,7 @@ export interface CursorListResult<T> {
   loading: boolean
   loadMore: () => void
   reload: () => void
+  refresh: () => void
 }
 
 export function useCursorList<T>(
@@ -78,12 +86,12 @@ export function useCursorList<T>(
       (page) => {
         moreController.current?.abort()
         setLoadingMore(false)
-        setResult({ key, version, items: page.items, nextCursor: page.nextCursor, error: undefined })
+        setResult({ key, version, items: page.items, nextCursor: page.nextCursor, pages: 1, error: undefined })
       },
       (error: unknown) => {
         if (!isAbort(error)) {
           setResult((prev) =>
-            prev?.key === key ? { ...prev, version, error } : { key, version, items: [], nextCursor: null, error },
+            prev?.key === key ? { ...prev, version, error } : { key, version, items: [], nextCursor: null, pages: 1, error },
           )
         }
       },
@@ -95,10 +103,11 @@ export function useCursorList<T>(
 
   const sameKey = result?.key === key
   const settled = sameKey && result.version === version
-  const cursor = settled ? result.nextCursor : null
+  const cursor = sameKey ? result.nextCursor : null
+  const extended = sameKey && result.pages > 1
 
   const loadMore = useCallback(() => {
-    if (!cursor || loadingMore) {
+    if (!cursor || !settled || loadingMore) {
       return
     }
     const controller = new AbortController()
@@ -109,7 +118,7 @@ export function useCursorList<T>(
         setLoadingMore(false)
         setResult((prev) =>
           prev && prev.key === key && prev.nextCursor === cursor
-            ? { ...prev, items: [...prev.items, ...page.items], nextCursor: page.nextCursor, error: undefined }
+            ? { ...prev, items: [...prev.items, ...page.items], nextCursor: page.nextCursor, pages: prev.pages + 1, error: undefined }
             : prev,
         )
       },
@@ -120,7 +129,7 @@ export function useCursorList<T>(
         }
       },
     )
-  }, [cursor, loadingMore, fetchPage, key])
+  }, [cursor, settled, loadingMore, fetchPage, key])
 
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   return {
@@ -130,6 +139,11 @@ export function useCursorList<T>(
     loading: !settled || loadingMore,
     loadMore,
     reload,
+    refresh: () => {
+      if (settled && !loadingMore && !extended) {
+        reload()
+      }
+    },
   }
 }
 

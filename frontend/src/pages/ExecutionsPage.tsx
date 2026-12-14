@@ -13,7 +13,6 @@ import { executionsApi } from '../lib/endpoints'
 import { useCursorList, useInterval } from '../lib/hooks'
 import type { ExecutionStatus } from '../lib/types'
 
-const firstPageSize = 50
 
 const filters: { value: ExecutionStatus | ''; label: string }[] = [
   { value: '', label: 'All' },
@@ -37,8 +36,7 @@ export function ExecutionsPage() {
   )
   const list = useCursorList(`${org.id}|${status}`, fetchPage)
   const running = list.items.some((e) => e.status === 'running')
-  const onFirstPage = list.items.length <= firstPageSize
-  useInterval(list.reload, onFirstPage ? (running ? 2000 : 5000) : null)
+  useInterval(list.refresh, running ? 2000 : 5000)
 
   return (
     <>
@@ -52,7 +50,7 @@ export function ExecutionsPage() {
         }
       />
 
-      <div role="group" aria-label="Filter by status" className="mb-4 inline-flex rounded-md bg-slate-100 p-1">
+      <div role="group" aria-label="Filter by status" className="mb-4 inline-flex rounded-md bg-slate-800 p-1">
         {filters.map((f) => (
           <button
             key={f.label}
@@ -60,7 +58,7 @@ export function ExecutionsPage() {
             aria-pressed={status === f.value}
             onClick={() => setParams(f.value ? { status: f.value } : {})}
             className={`rounded px-3 py-1.5 text-sm font-medium ${
-              status === f.value ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+              status === f.value ? 'bg-slate-900 text-slate-100 shadow-sm' : 'text-slate-400 hover:text-slate-100'
             }`}
           >
             {f.label}

@@ -28,7 +28,7 @@ export function WorkflowsPage() {
     {
       header: 'Name',
       cell: (w) => (
-        <Link to={orgPath(`/workflows/${w.id}`)} className="font-medium text-slate-900 hover:underline" onClick={(e) => e.stopPropagation()}>
+        <Link to={orgPath(`/workflows/${w.id}`)} className="font-medium text-slate-100 hover:underline" onClick={(e) => e.stopPropagation()}>
           {w.name}
         </Link>
       ),

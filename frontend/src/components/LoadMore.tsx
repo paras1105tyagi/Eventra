@@ -5,7 +5,7 @@ export function LoadMore({ hasMore, loading, onLoadMore }: { hasMore: boolean; l
     return null
   }
   return (
-    <div className="flex justify-center border-t border-slate-100 py-3">
+    <div className="flex justify-center border-t border-slate-800 py-3">
       <Button variant="secondary" size="sm" onClick={onLoadMore} loading={loading}>
         Load more
       </Button>
