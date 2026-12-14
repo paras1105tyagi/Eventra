@@ -6,7 +6,7 @@ GOOSE := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down reset ps logs run-api run-worker seed test e2e build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
+.PHONY: help env up down reset ps logs run-api run-worker seed test e2e load-test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -43,6 +43,9 @@ test: ## Run Go tests with the race detector
 
 e2e: ## Run the Playwright browser tests (needs make up, migrate-up, and the API and worker running)
 	cd frontend && npx playwright install chromium && npm run e2e
+
+load-test: ## Run the k6 ingest load test against the local API (options: K6_ARGS="-e RATE=200 -e DURATION=1m")
+	docker run --rm --network host -v $(CURDIR)/loadtest:/scripts:ro grafana/k6:1.5.0 run -e API_URL=http://localhost:8080 $(K6_ARGS) /scripts/ingest.js
 
 build: ## Compile the API and worker into backend/bin/ and the frontend into frontend/dist
 	cd backend && go build -o bin/ ./cmd/...
