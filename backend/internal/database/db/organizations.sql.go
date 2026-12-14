@@ -79,6 +79,46 @@ func (q *Queries) GetMembership(ctx context.Context, arg GetMembershipParams) (G
 	return i, err
 }
 
+const listOrganizationMembers = `-- name: ListOrganizationMembers :many
+SELECT u.id, u.email, m.role, m.created_at
+FROM organization_members m
+JOIN users u ON u.id = m.user_id
+WHERE m.organization_id = $1
+ORDER BY m.created_at, u.email
+`
+
+type ListOrganizationMembersRow struct {
+	ID        uuid.UUID
+	Email     string
+	Role      string
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) ([]ListOrganizationMembersRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationMembers, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOrganizationMembersRow
+	for rows.Next() {
+		var i ListOrganizationMembersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Role,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUserOrganizations = `-- name: ListUserOrganizations :many
 SELECT o.id, o.name, o.created_at, m.role
 FROM organization_members m
@@ -117,4 +157,30 @@ func (q *Queries) ListUserOrganizations(ctx context.Context, userID uuid.UUID) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const renameOrganization = `-- name: RenameOrganization :one
+UPDATE organizations
+SET name = $2,
+    updated_at = now()
+WHERE id = $1
+RETURNING id, name, created_at
+`
+
+type RenameOrganizationParams struct {
+	ID   uuid.UUID
+	Name string
+}
+
+type RenameOrganizationRow struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+}
+
+func (q *Queries) RenameOrganization(ctx context.Context, arg RenameOrganizationParams) (RenameOrganizationRow, error) {
+	row := q.db.QueryRow(ctx, renameOrganization, arg.ID, arg.Name)
+	var i RenameOrganizationRow
+	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	return i, err
 }
