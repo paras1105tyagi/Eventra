@@ -1,18 +1,41 @@
+import { useCallback } from 'react'
 import { Link, useParams } from 'react-router'
-import { useOrg, useOrgPath } from '../auth/OrgContext'
+import { useIsOwner, useOrg, useOrgPath } from '../auth/OrgContext'
 import { ErrorAlert } from '../components/Alert'
+import { Button } from '../components/Button'
 import { Badge, StatusBadge } from '../components/Badge'
 import { Card } from '../components/Card'
 import { CodeBlock } from '../components/CodeBlock'
 import { DetailList } from '../components/DetailList'
 import { PageHeader } from '../components/PageHeader'
 import { LoadingBlock } from '../components/Spinner'
+import { RelativeTime } from '../components/Time'
 import { ApiError } from '../lib/api'
 import { executionsApi } from '../lib/endpoints'
 import { actionTarget, formatDateTime, formatDuration } from '../lib/format'
-import { useInterval, useQuery } from '../lib/hooks'
-import type { ActionRun } from '../lib/types'
+import { useAction, useInterval, useQuery } from '../lib/hooks'
+import type { ActionAttempt, ActionRun } from '../lib/types'
 import { NotFound } from './NotFound'
+
+function AttemptHistory({ attempts }: { attempts: ActionAttempt[] }) {
+  if (attempts.length === 0) {
+    return null
+  }
+  return (
+    <ol className="mt-2 ml-9 space-y-1 border-l border-slate-200 pl-4">
+      {attempts.map((a) => (
+        <li key={a.attempt} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+          <span className="font-medium text-slate-700">Attempt {a.attempt}</span>
+          <span className={a.status === 'succeeded' ? 'text-emerald-700' : 'text-rose-700'}>{a.status}</span>
+          <span className="text-slate-500">
+            <RelativeTime iso={a.finished_at} /> · {formatDuration(a.started_at, a.finished_at)}
+          </span>
+          {a.error && <span className="w-full font-mono break-words text-rose-700">{a.error}</span>}
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 function ActionRunItem({ run }: { run: ActionRun }) {
   return (
@@ -27,16 +50,22 @@ function ActionRunItem({ run }: { run: ActionRun }) {
       </div>
       <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 pl-9 text-xs text-slate-500">
         <span>
-          Attempts: <span className="tabular-nums text-slate-700">{run.attempts}</span>
+          Attempts:{' '}
+          <span className="tabular-nums text-slate-700">
+            {run.attempts} of {run.max_attempts}
+          </span>
         </span>
-        <span>
-          Duration: <span className="tabular-nums text-slate-700">{formatDuration(run.created_at, run.finished_at)}</span>
-        </span>
+        {run.status === 'pending' && run.next_attempt_at && run.attempts > 0 && (
+          <span className="text-amber-700">
+            Next attempt <RelativeTime iso={run.next_attempt_at} />
+          </span>
+        )}
         {run.finished_at && <span>Finished {formatDateTime(run.finished_at)}</span>}
       </div>
-      {run.last_error && (
+      {run.status === 'failed' && run.last_error && (
         <p className="mt-2 ml-9 rounded-md bg-rose-50 px-3 py-2 font-mono text-xs break-words text-rose-700">{run.last_error}</p>
       )}
+      <AttemptHistory attempts={run.history} />
       <details className="mt-2 ml-9">
         <summary className="cursor-pointer text-xs text-slate-500 hover:text-slate-700">Configuration</summary>
         <CodeBlock value={run.config} className="mt-2" />
@@ -50,8 +79,16 @@ export function ExecutionDetailPage() {
   const org = useOrg()
   const orgPath = useOrgPath()
   const query = useQuery(`execution|${org.id}|${executionId}`, (signal) => executionsApi.get(org.id, executionId, signal))
+  const isOwner = useIsOwner()
   const execution = query.data
   useInterval(query.reload, execution?.status === 'running' ? 2000 : null)
+  const retry = useAction(useCallback(() => executionsApi.retry(org.id, executionId), [org.id, executionId]))
+
+  const onRetry = async () => {
+    if (await retry.run()) {
+      query.reload()
+    }
+  }
 
   if (query.error instanceof ApiError && query.error.status === 404) {
     return <NotFound message="This execution does not exist in this organization." />
@@ -62,10 +99,22 @@ export function ExecutionDetailPage() {
       <PageHeader
         title={execution ? `${execution.workflow_name} · ${execution.event_name}` : 'Execution'}
         back={{ label: 'Executions', to: orgPath('/executions') }}
-        actions={execution && <StatusBadge status={execution.status} />}
+        actions={
+          execution && (
+            <>
+              <StatusBadge status={execution.status} />
+              {isOwner && execution.status === 'failed' && (
+                <Button variant="secondary" onClick={onRetry} loading={retry.pending}>
+                  Retry failed actions
+                </Button>
+              )}
+            </>
+          )
+        }
       />
       <div className="space-y-6">
         <ErrorAlert error={query.error} onRetry={query.reload} />
+        <ErrorAlert error={retry.error} />
         {!execution && query.loading ? (
           <LoadingBlock />
         ) : (
@@ -97,7 +146,7 @@ export function ExecutionDetailPage() {
                   ]}
                 />
               </Card>
-              <Card title="Actions" description="Actions run in parallel. Each one is recorded separately." flush>
+              <Card title="Actions" description="Actions run in parallel. Temporary failures are retried with backoff; every attempt is listed." flush>
                 <ol className="divide-y divide-slate-100">
                   {(execution.action_runs ?? []).map((run) => (
                     <ActionRunItem key={run.id} run={run} />

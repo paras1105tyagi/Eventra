@@ -105,4 +105,6 @@ export const executionsApi = {
   },
   get: (orgId: string, executionId: string, signal?: AbortSignal) =>
     request<Execution>(`/orgs/${seg(orgId)}/executions/${seg(executionId)}`, { signal }),
+  retry: (orgId: string, executionId: string) =>
+    request<Execution>(`/orgs/${seg(orgId)}/executions/${seg(executionId)}/retry`, { method: 'POST' }),
 }

@@ -82,7 +82,15 @@ export interface WorkflowInput {
 
 export type ExecutionStatus = 'running' | 'succeeded' | 'failed'
 
-export type ActionRunStatus = 'pending' | 'succeeded' | 'failed'
+export type ActionRunStatus = 'pending' | 'running' | 'succeeded' | 'failed'
+
+export interface ActionAttempt {
+  attempt: number
+  status: 'succeeded' | 'failed'
+  error: string | null
+  started_at: string
+  finished_at: string
+}
 
 export interface ActionRun {
   id: string
@@ -91,9 +99,12 @@ export interface ActionRun {
   config: Record<string, unknown>
   status: ActionRunStatus
   attempts: number
+  max_attempts: number
+  next_attempt_at: string | null
   last_error: string | null
   created_at: string
   finished_at: string | null
+  history: ActionAttempt[]
 }
 
 export interface Execution {
