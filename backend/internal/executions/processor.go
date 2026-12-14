@@ -219,6 +219,8 @@ func (p *Processor) runOne(ctx context.Context, run db.ClaimActionRunsRow) error
 	if err != nil {
 		return err
 	}
+	attemptsTotal.WithLabelValues(run.Type, outcome).Inc()
+	attemptDuration.WithLabelValues(run.Type).Observe(time.Since(started).Seconds())
 
 	p.logger.Info("action attempt finished",
 		"action_run_id", run.ID,

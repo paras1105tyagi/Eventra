@@ -90,6 +90,7 @@ func (p *Publisher) PublishBatch(ctx context.Context) (int, error) {
 		if err := tx.Commit(ctx); err != nil {
 			return 0, fmt.Errorf("commit transaction: %w", err)
 		}
+		publishedTotal.Add(float64(len(published)))
 	}
 
 	return len(published), publishErr

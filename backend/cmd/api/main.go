@@ -21,6 +21,7 @@ import (
 	"github.com/paras1105tyagi/eventra/backend/internal/events"
 	"github.com/paras1105tyagi/eventra/backend/internal/executions"
 	"github.com/paras1105tyagi/eventra/backend/internal/httpapi"
+	"github.com/paras1105tyagi/eventra/backend/internal/metrics"
 	"github.com/paras1105tyagi/eventra/backend/internal/organizations"
 	"github.com/paras1105tyagi/eventra/backend/internal/ratelimit"
 	"github.com/paras1105tyagi/eventra/backend/internal/stats"
@@ -99,6 +100,8 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	go metrics.Serve(ctx, cfg.MetricsAddr, logger)
 
 	serverErr := make(chan error, 1)
 	go func() {

@@ -15,6 +15,7 @@ import (
 	"github.com/paras1105tyagi/eventra/backend/internal/config"
 	"github.com/paras1105tyagi/eventra/backend/internal/database"
 	"github.com/paras1105tyagi/eventra/backend/internal/executions"
+	"github.com/paras1105tyagi/eventra/backend/internal/metrics"
 	"github.com/paras1105tyagi/eventra/backend/internal/outbox"
 	"github.com/paras1105tyagi/eventra/backend/internal/queue"
 	"github.com/paras1105tyagi/eventra/backend/internal/retention"
@@ -91,6 +92,12 @@ func run() error {
 		close(retriesDone)
 	}()
 
+	metricsDone := make(chan struct{})
+	go func() {
+		metrics.Serve(ctx, cfg.MetricsAddr, logger)
+		close(metricsDone)
+	}()
+
 	retentionDone := make(chan struct{})
 	go func() {
 		retention.NewCleaner(pool, logger, cfg.EventRetention).Run(ctx)
@@ -123,6 +130,7 @@ func run() error {
 	}
 	<-publisherDone
 	<-retentionDone
+	<-metricsDone
 
 	select {
 	case <-workDone:

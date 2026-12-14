@@ -101,10 +101,11 @@ func (h *Handler) ingest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	status := http.StatusAccepted
+	status, result := http.StatusAccepted, "created"
 	if !created {
-		status = http.StatusOK
+		status, result = http.StatusOK, "duplicate"
 	}
+	ingestedTotal.WithLabelValues(result).Inc()
 	httpjson.Write(w, status, toResponse(event))
 }
 

@@ -72,6 +72,8 @@ func (c *Cleaner) Run(ctx context.Context) {
 		}
 
 		result, err := c.RunOnce(ctx)
+		deletedTotal.WithLabelValues("events").Add(float64(result.Events))
+		deletedTotal.WithLabelValues("sessions").Add(float64(result.Sessions))
 		switch {
 		case err != nil && ctx.Err() == nil:
 			c.logger.Error("retention cleanup failed", "error", err)

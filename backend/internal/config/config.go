@@ -43,6 +43,7 @@ func Load() (Config, error) {
 type APIConfig struct {
 	Config
 	RedisURL           string
+	MetricsAddr        string
 	EventRatePerSecond float64
 	EventRateBurst     int
 }
@@ -53,7 +54,7 @@ func LoadAPI() (APIConfig, error) {
 		return APIConfig{}, err
 	}
 
-	cfg := APIConfig{Config: base, RedisURL: os.Getenv("REDIS_URL")}
+	cfg := APIConfig{Config: base, RedisURL: os.Getenv("REDIS_URL"), MetricsAddr: getEnv("API_METRICS_ADDR", ":9464")}
 	if cfg.RedisURL == "" {
 		return APIConfig{}, fmt.Errorf("REDIS_URL is required")
 	}
@@ -80,6 +81,7 @@ type WorkerConfig struct {
 	RabbitMQURL    string
 	SMTPAddr       string
 	EmailFrom      string
+	MetricsAddr    string
 	EventRetention time.Duration
 }
 
@@ -94,6 +96,7 @@ func LoadWorker() (WorkerConfig, error) {
 		RabbitMQURL: os.Getenv("RABBITMQ_URL"),
 		SMTPAddr:    net.JoinHostPort(getEnv("SMTP_HOST", "localhost"), getEnv("SMTP_PORT", "1025")),
 		EmailFrom:   getEnv("EMAIL_FROM", "no-reply@eventra.local"),
+		MetricsAddr: getEnv("WORKER_METRICS_ADDR", ":9465"),
 	}
 
 	if cfg.RabbitMQURL == "" {
