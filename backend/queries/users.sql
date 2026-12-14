@@ -4,6 +4,6 @@ VALUES ($1, $2)
 RETURNING id, email, created_at;
 
 -- name: GetUserByEmail :one
-SELECT id, email, password_hash, created_at
+SELECT id, email, password_hash, is_platform_admin, created_at
 FROM users
 WHERE email = $1;

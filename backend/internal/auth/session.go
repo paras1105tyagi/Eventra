@@ -78,7 +78,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (User, Sess
 		return User{}, Session{}, fmt.Errorf("create session: %w", err)
 	}
 
-	user := User{ID: row.ID, Email: row.Email, CreatedAt: row.CreatedAt}
+	user := User{ID: row.ID, Email: row.Email, IsPlatformAdmin: row.IsPlatformAdmin, CreatedAt: row.CreatedAt}
 	return user, Session{Token: token, ExpiresAt: expiresAt}, nil
 }
 
@@ -95,7 +95,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (User, error) 
 		return User{}, fmt.Errorf("get session user: %w", err)
 	}
 
-	return User{ID: row.ID, Email: row.Email, CreatedAt: row.CreatedAt}, nil
+	return User{ID: row.ID, Email: row.Email, IsPlatformAdmin: row.IsPlatformAdmin, CreatedAt: row.CreatedAt}, nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {

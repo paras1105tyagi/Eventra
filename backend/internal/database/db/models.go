@@ -97,11 +97,12 @@ type Session struct {
 }
 
 type User struct {
-	ID           uuid.UUID
-	Email        string
-	PasswordHash string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID              uuid.UUID
+	Email           string
+	PasswordHash    string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	IsPlatformAdmin bool
 }
 
 type Workflow struct {

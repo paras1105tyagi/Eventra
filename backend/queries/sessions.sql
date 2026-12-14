@@ -3,7 +3,7 @@ INSERT INTO sessions (token_hash, user_id, expires_at)
 VALUES ($1, $2, $3);
 
 -- name: GetSessionUser :one
-SELECT u.id, u.email, u.created_at
+SELECT u.id, u.email, u.is_platform_admin, u.created_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1

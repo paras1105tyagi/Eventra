@@ -95,9 +95,10 @@ type loginRequest struct {
 }
 
 type userResponse struct {
-	ID        uuid.UUID `json:"id"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
+	ID              uuid.UUID `json:"id"`
+	Email           string    `json:"email"`
+	IsPlatformAdmin bool      `json:"is_platform_admin"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 type organizationResponse struct {
@@ -163,16 +164,16 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if old, err := r.Cookie(SessionCookieName); err == nil {
-		if err := h.service.Logout(r.Context(), old.Value); err != nil {
-			h.logger.Warn("revoke previous session failed", "error", err)
-		}
-	}
-
 	memberships, err := h.service.ListOrganizations(r.Context(), user.ID)
 	if err != nil {
 		h.internalError(w, "list organizations failed", err)
 		return
+	}
+
+	if old, err := r.Cookie(SessionCookieName); err == nil {
+		if err := h.service.Logout(r.Context(), old.Value); err != nil {
+			h.logger.Warn("revoke previous session failed", "error", err)
+		}
 	}
 
 	h.setSessionCookie(w, session)
@@ -238,7 +239,7 @@ func (h *Handler) internalError(w http.ResponseWriter, msg string, err error) {
 }
 
 func toUserResponse(user User) userResponse {
-	return userResponse{ID: user.ID, Email: user.Email, CreatedAt: user.CreatedAt.UTC()}
+	return userResponse{ID: user.ID, Email: user.Email, IsPlatformAdmin: user.IsPlatformAdmin, CreatedAt: user.CreatedAt.UTC()}
 }
 
 func toOrganizationResponse(m Membership) organizationResponse {

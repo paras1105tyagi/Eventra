@@ -39,7 +39,7 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT u.id, u.email, u.created_at
+SELECT u.id, u.email, u.is_platform_admin, u.created_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1
@@ -47,14 +47,20 @@ WHERE s.token_hash = $1
 `
 
 type GetSessionUserRow struct {
-	ID        uuid.UUID
-	Email     string
-	CreatedAt time.Time
+	ID              uuid.UUID
+	Email           string
+	IsPlatformAdmin bool
+	CreatedAt       time.Time
 }
 
 func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSessionUserRow, error) {
 	row := q.db.QueryRow(ctx, getSessionUser, tokenHash)
 	var i GetSessionUserRow
-	err := row.Scan(&i.ID, &i.Email, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.IsPlatformAdmin,
+		&i.CreatedAt,
+	)
 	return i, err
 }

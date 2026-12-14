@@ -25,6 +25,7 @@ type fakeService struct {
 	authUser    User
 	authErr     error
 	memberships []Membership
+	listErr     error
 	loggedOut   []string
 	membership  Membership
 	memberErr   error
@@ -49,7 +50,7 @@ func (f *fakeService) Logout(ctx context.Context, token string) error {
 }
 
 func (f *fakeService) ListOrganizations(ctx context.Context, userID uuid.UUID) ([]Membership, error) {
-	return f.memberships, nil
+	return f.memberships, f.listErr
 }
 
 func (f *fakeService) GetMembership(ctx context.Context, orgID, userID uuid.UUID) (Membership, error) {

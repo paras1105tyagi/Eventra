@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -162,5 +163,27 @@ func TestMe(t *testing.T) {
 				t.Errorf("user id = %v, want %v", body.User.ID, userID)
 			}
 		})
+	}
+}
+
+func TestLoginKeepsPreviousSessionWhenItFails(t *testing.T) {
+	service := &fakeService{
+		user:    User{ID: uuid.New(), Email: "owner@acme.com"},
+		session: Session{Token: "raw-session-token", ExpiresAt: time.Now().Add(SessionTTL)},
+		listErr: errors.New("database unavailable"),
+	}
+	handler := newTestHandler(service)
+
+	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(`{"email":"owner@acme.com","password":"a-strong-password"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "previous-token"})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+	if len(service.loggedOut) != 0 {
+		t.Errorf("revoked sessions = %v, want the previous session kept when login fails", service.loggedOut)
 	}
 }

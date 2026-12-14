@@ -39,9 +39,10 @@ func (e *ValidationError) Error() string {
 }
 
 type User struct {
-	ID        uuid.UUID
-	Email     string
-	CreatedAt time.Time
+	ID              uuid.UUID
+	Email           string
+	IsPlatformAdmin bool
+	CreatedAt       time.Time
 }
 
 type Organization struct {
