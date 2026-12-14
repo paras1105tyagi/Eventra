@@ -1,6 +1,6 @@
 # Eventra architecture
 
-This document describes how Eventra is structured and why. Sections marked **planned** describe the target design for phases not yet built.
+This document describes how Eventra is structured and why. The HTTP API is documented in [docs/API.md](docs/API.md).
 
 ## 1. Overview
 
@@ -10,6 +10,50 @@ Eventra is a **modular monolith**: one Go codebase, split into modules with clea
 |---|---|---|
 | `cmd/api` | REST API for customer applications and the dashboard | Built |
 | `cmd/worker` | Publishes the outbox to RabbitMQ, consumes events and executes workflow actions | Built |
+
+```mermaid
+flowchart LR
+    app([Customer backend])
+    user([Dashboard user])
+
+    subgraph api [cmd/api]
+        ingest[POST /api/v1/events<br/>API key, rate limit]
+        rest[REST API<br/>session cookie]
+    end
+
+    subgraph worker [cmd/worker]
+        publisher[Outbox publisher]
+        consumer[Event consumer<br/>10 goroutines]
+        retries[Retry loop]
+        retention[Retention job]
+    end
+
+    pg[(PostgreSQL)]
+    redis[(Redis)]
+    queue[[RabbitMQ<br/>eventra.events]]
+    dead[[eventra.events.dead]]
+    hooks([Customer webhooks])
+    smtp([SMTP])
+    prom[Prometheus] --> grafana[Grafana]
+
+    app --> ingest
+    user --> rest
+    ingest -- token bucket --> redis
+    ingest -- event + outbox row<br/>one transaction --> pg
+    rest --> pg
+    publisher -- unpublished rows --> pg
+    publisher -- publish with confirms --> queue
+    queue --> consumer
+    queue -. failed twice .-> dead
+    consumer -- executions, action runs --> pg
+    consumer --> hooks
+    consumer --> smtp
+    retries -- due actions --> pg
+    retries --> hooks
+    retention -- old events --> pg
+    prom -. scrape :9464 .-> api
+    prom -. scrape :9465 .-> worker
+```
 
 Modules talk to each other through Go function calls and interfaces, never over the network. This keeps the system simple to run and debug while still allowing a module to be extracted later if it ever needed to scale independently.
 
@@ -58,6 +102,110 @@ API ── one transaction ──► events + outbox  ──► 202 Accepted
 
           worker: retry loop (every second)
              claim actions whose next_attempt_at has passed, or whose lease expired, and run them
+```
+
+### Data model
+
+Every tenant-owned table carries `organization_id`, and every query filters by it. Deleting an event cascades to everything it produced, which is what the retention job relies on.
+
+```mermaid
+erDiagram
+    organizations ||--o{ organization_members : has
+    users ||--o{ organization_members : joins
+    users ||--o{ sessions : has
+    organizations ||--o{ api_keys : owns
+    organizations ||--o{ events : receives
+    api_keys |o--o{ events : "sent by"
+    events ||--|| outbox : "queued by"
+    organizations ||--o{ workflows : owns
+    workflows ||--|{ workflow_versions : "has versions"
+    workflows |o--o| workflow_versions : "active version"
+    events ||--o{ executions : triggers
+    workflow_versions ||--o{ executions : "runs as"
+    executions ||--|{ action_runs : has
+    action_runs ||--o{ action_attempts : "attempt history"
+
+    organizations {
+        uuid id PK
+        text name
+    }
+    users {
+        uuid id PK
+        citext email UK
+        text password_hash "argon2id"
+        bool is_platform_admin
+    }
+    organization_members {
+        uuid organization_id PK, FK
+        uuid user_id PK, FK
+        text role "owner or member"
+    }
+    sessions {
+        bytea token_hash PK "SHA-256 of the cookie"
+        uuid user_id FK
+        timestamptz expires_at
+    }
+    api_keys {
+        uuid id PK
+        uuid organization_id FK
+        text prefix
+        bytea key_hash UK "SHA-256"
+        timestamptz revoked_at
+    }
+    events {
+        uuid id PK
+        uuid organization_id FK
+        uuid api_key_id FK
+        text event_name
+        jsonb payload
+        text idempotency_key "unique per organization"
+        bytea request_hash
+        timestamptz received_at
+    }
+    outbox {
+        uuid id PK
+        uuid event_id FK
+        timestamptz published_at "null until sent"
+    }
+    workflows {
+        uuid id PK
+        uuid organization_id FK
+        text name
+        bool enabled
+        uuid active_version_id FK
+        timestamptz archived_at
+    }
+    workflow_versions {
+        uuid id PK
+        uuid workflow_id FK
+        int version
+        text event_name
+        jsonb actions
+    }
+    executions {
+        uuid id PK
+        uuid organization_id FK
+        uuid event_id FK
+        uuid workflow_version_id FK
+        text status "running, succeeded, failed"
+    }
+    action_runs {
+        uuid id PK
+        uuid execution_id FK
+        text type "webhook or email"
+        jsonb config
+        text status "pending, running, succeeded, failed"
+        int attempts
+        timestamptz next_attempt_at
+        timestamptz locked_until "lease while running"
+    }
+    action_attempts {
+        uuid id PK
+        uuid action_run_id FK
+        int attempt
+        text status
+        text error
+    }
 ```
 
 ## 3. Backend structure

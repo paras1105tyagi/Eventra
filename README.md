@@ -38,6 +38,7 @@ Eventra/
 ├── frontend/                 React dashboard
 │   └── e2e/                  Playwright end-to-end tests
 ├── loadtest/                 k6 load test for event ingestion
+├── docs/API.md               HTTP API reference
 ├── infrastructure/
 │   ├── docker-compose.yml    Postgres, Redis, RabbitMQ, Mailpit, Adminer, Prometheus, Grafana
 │   ├── prometheus/           scrape config for the API and worker
@@ -181,5 +182,6 @@ What this shows:
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md): design, module boundaries and key decisions
+- [ARCHITECTURE.md](ARCHITECTURE.md): system and data model diagrams, module boundaries and key decisions
+- [docs/API.md](docs/API.md): every endpoint, authentication, errors and webhook deliveries
 - [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md): roadmap, scope and status

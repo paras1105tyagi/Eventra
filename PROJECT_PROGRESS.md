@@ -96,15 +96,15 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | OpenTelemetry and Jaeger tracing | ❌ skipped for time; request IDs in logs cover single-request debugging |
 | Loki | ❌ |
 
-## Phase 8: Testing, documentation and demo ⏳
+## Phase 8: Testing, documentation and demo 🟡
 
 | Item | Scope |
 |---|---|
-| Unit and integration tests, including tenant isolation, idempotency and retries | Keep |
+| Unit and integration tests, including tenant isolation, idempotency and retries | ✅ Testcontainers against real Postgres, Redis and RabbitMQ |
 | Playwright end-to-end | ✅ main flow and tenant isolation, run in CI against the real backend |
 | Load test | ✅ k6 script; 1,000 events/s with p95 8 ms and no errors; results in the README |
 | Retention cleanup | ✅ hourly job in the worker, 7 days by default, batched deletes |
-| Architecture diagram, ER diagram, API documentation | Keep |
+| Architecture diagram, ER diagram, API documentation | ✅ Mermaid diagrams in ARCHITECTURE.md, reference in docs/API.md |
 | Deployment | 🟡 free-tier demo |
 
 ## Changelog
@@ -124,3 +124,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-15 | Phase 6 done: organization settings (rename, members) |
 | 2026-12-15 | Per-organization event rate limiting with Redis and an in-memory fallback |
 | 2026-12-15 | Phase 7 done: Prometheus metrics and a Grafana dashboard |
+| 2026-12-15 | Playwright end-to-end tests in CI, k6 load test with results, diagrams and API reference |
