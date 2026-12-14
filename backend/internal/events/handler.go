@@ -170,6 +170,11 @@ func parseListParams(w http.ResponseWriter, r *http.Request) (ListParams, bool) 
 	query := r.URL.Query()
 	params := ListParams{EventName: query.Get("event_name"), Limit: defaultListLimit}
 
+	if params.EventName != "" && !ValidEventName(params.EventName) {
+		httpjson.Error(w, http.StatusBadRequest, "invalid_request", "event_name is invalid")
+		return ListParams{}, false
+	}
+
 	if raw := query.Get("limit"); raw != "" {
 		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 1 || limit > maxListLimit {

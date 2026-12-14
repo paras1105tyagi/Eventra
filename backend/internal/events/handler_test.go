@@ -180,7 +180,7 @@ func TestListPagination(t *testing.T) {
 }
 
 func TestListRejectsBadParams(t *testing.T) {
-	for _, query := range []string{"?limit=0", "?limit=101", "?limit=abc", "?cursor=not-a-uuid"} {
+	for _, query := range []string{"?limit=0", "?limit=101", "?limit=abc", "?cursor=not-a-uuid", "?event_name=%00", "?event_name=%FF", "?event_name=has%20space"} {
 		t.Run(query, func(t *testing.T) {
 			rec := listRequest(t, &fakeEventService{}, query)
 			if rec.Code != http.StatusBadRequest {
