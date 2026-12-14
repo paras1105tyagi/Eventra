@@ -214,9 +214,10 @@ React + TypeScript (strict) + Vite + Tailwind CSS, dark theme, Recharts for char
 |---|---|---|
 | Unit | `testing`, table-driven tests | config validation |
 | HTTP | `httptest` with fakes | `/healthz`, `/readyz` |
-| Integration | Testcontainers (real Postgres 18) | database pool connects |
+| Integration | Testcontainers (real Postgres 18, Redis 8, RabbitMQ 4) | tenant isolation, idempotency, retries, retention, rate limit concurrency |
+| End-to-end | Playwright in Chromium, against the real API and worker | sign up, create a key and workflow, send an event, see the webhook delivered; one company cannot open another's data or the admin dashboard |
 
-Tests run with the race detector. `go test -short` skips integration tests.
+Go tests run with the race detector; `go test -short` skips integration tests. The end-to-end tests register fresh companies with unique names, so they run against any database, and run their own webhook receiver.
 
 ## 8. CI
 
@@ -227,3 +228,4 @@ GitHub Actions runs on every push to `main` and every pull request:
 | Backend | gofmt check, `go vet`, `sqlc diff`, `go test -race`, build |
 | Migrations | Goose up, reset, up against a real Postgres 18 service |
 | Frontend | `npm ci`, oxlint, typecheck, build |
+| End-to-end | Postgres, Redis and RabbitMQ services; migrations; start the API and worker; Playwright tests; server logs and the report on failure |

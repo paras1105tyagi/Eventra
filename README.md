@@ -127,6 +127,7 @@ Run `make` to list every command.
 | `make seed` | Create 6 demo companies and a platform admin through the running API and worker, then keep sending live demo traffic |
 | `make web` | Run the frontend dev server |
 | `make test` | Run Go tests with the race detector |
+| `make e2e` | Run the Playwright browser tests against the running API and worker |
 | `make check` | Formatting, vet, sqlc diff, tests, build, frontend lint and typecheck |
 | `make build` | Build the API and worker binaries and the frontend bundle |
 | `make migrate-up` / `migrate-down` / `migrate-status` | Manage database migrations |

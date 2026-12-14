@@ -101,7 +101,7 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Item | Scope |
 |---|---|
 | Unit and integration tests, including tenant isolation, idempotency and retries | Keep |
-| Playwright end-to-end | ✂️ one or two tests of the main flow |
+| Playwright end-to-end | ✅ main flow and tenant isolation, run in CI against the real backend |
 | Load test | ✂️ one k6 script, results in the README |
 | Retention cleanup | ✅ hourly job in the worker, 7 days by default, batched deletes |
 | Architecture diagram, ER diagram, API documentation | Keep |
