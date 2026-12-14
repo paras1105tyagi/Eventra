@@ -37,7 +37,7 @@ Eventra/
 │   └── sqlc.yaml
 ├── frontend/                 React dashboard
 ├── infrastructure/
-│   └── docker-compose.yml    Postgres, Redis, RabbitMQ, Mailpit
+│   └── docker-compose.yml    Postgres, Redis, RabbitMQ, Mailpit, Adminer
 ├── .github/workflows/ci.yml
 └── Makefile
 ```
@@ -54,7 +54,7 @@ Eventra/
 ### Run locally
 
 ```bash
-make up              # start Postgres, Redis, RabbitMQ and Mailpit (creates .env from .env.example)
+make up              # start Postgres, Redis, RabbitMQ, Mailpit and Adminer (creates .env from .env.example)
 make migrate-up      # apply database migrations
 make run-api         # start the API on http://localhost:8080
 make run-worker      # in another terminal: publish the outbox and run workflow actions
@@ -81,6 +81,7 @@ Local service UIs:
 | Frontend | http://localhost:5173 |
 | RabbitMQ management | http://localhost:15672 |
 | Mailpit inbox | http://localhost:8025 |
+| Adminer (database browser) | http://localhost:8081 |
 
 ## Make commands
 
