@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/mail"
 	"os"
@@ -61,8 +62,8 @@ func LoadAPI() (APIConfig, error) {
 
 	rawRate := getEnv("EVENT_RATE_LIMIT_PER_SECOND", "20")
 	rate, err := strconv.ParseFloat(rawRate, 64)
-	if err != nil || rate <= 0 || rate > 100000 {
-		return APIConfig{}, fmt.Errorf("invalid EVENT_RATE_LIMIT_PER_SECOND %q: must be a number between 0 and 100000", rawRate)
+	if err != nil || math.IsNaN(rate) || rate < 0.001 || rate > 100000 {
+		return APIConfig{}, fmt.Errorf("invalid EVENT_RATE_LIMIT_PER_SECOND %q: must be a number between 0.001 and 100000", rawRate)
 	}
 	cfg.EventRatePerSecond = rate
 

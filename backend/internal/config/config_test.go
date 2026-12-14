@@ -173,6 +173,9 @@ func TestLoadAPIInvalid(t *testing.T) {
 		{name: "missing redis url", key: "REDIS_URL", value: ""},
 		{name: "zero rate", key: "EVENT_RATE_LIMIT_PER_SECOND", value: "0"},
 		{name: "text rate", key: "EVENT_RATE_LIMIT_PER_SECOND", value: "fast"},
+		{name: "NaN rate", key: "EVENT_RATE_LIMIT_PER_SECOND", value: "NaN"},
+		{name: "infinite rate", key: "EVENT_RATE_LIMIT_PER_SECOND", value: "Inf"},
+		{name: "tiny rate", key: "EVENT_RATE_LIMIT_PER_SECOND", value: "1e-300"},
 		{name: "zero burst", key: "EVENT_RATE_LIMIT_BURST", value: "0"},
 		{name: "fractional burst", key: "EVENT_RATE_LIMIT_BURST", value: "1.5"},
 	}
