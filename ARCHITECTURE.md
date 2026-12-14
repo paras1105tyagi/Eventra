@@ -77,6 +77,7 @@ internal/
 ├── httpjson/    JSON request decoding and error responses
 ├── outbox/      outbox publisher loop
 ├── queue/       RabbitMQ connection, topology, publishing with confirms
+├── stats/       dashboard aggregates per organization and across the platform
 ├── testutil/    Testcontainers Postgres for integration tests
 ├── worker/      RabbitMQ consumer: ack, requeue or dead-letter
 └── workflows/   workflows, immutable versions, rollback
@@ -141,6 +142,16 @@ Shared database and shared tables, with an `organization_id` column on every ten
 
 A request for an organization the user does not belong to returns 404 rather than 403, so it does not reveal that the organization exists. Tests show one organization cannot list or revoke another's API keys. PostgreSQL Row-Level Security is a possible future improvement.
 
+### Platform admin
+Eventra's own operators need to see every company; client users never do. This is kept separate from tenant access:
+- `users.is_platform_admin` marks an operator. No API endpoint can set it; it is set directly in the database (the seed does this for `admin@eventra.dev`).
+- `/api/v1/admin/*` routes sit behind `RequireSession` and `RequirePlatformAdmin`. Anyone else gets 404, so the routes are not discoverable.
+- Admin routes are read-only and return aggregates only: counts and success rates per organization, never payloads, workflow names or webhook URLs.
+- A platform admin is not a member of any organization, so the tenant API (`/orgs/{id}/...`) still returns 404 for them. Seeing a company's details would need an explicit, audited "support access" feature, which is out of scope.
+
+### Dashboard stats
+`GET /orgs/{id}/stats?range=1h|24h|7d` and `GET /admin/stats` aggregate in SQL with `count(*) FILTER (...)`. The time series uses `generate_series` plus `date_bin` and a `LEFT JOIN`, so empty minutes or hours return zero instead of disappearing from the chart. The organization version filters by the verified membership like every other tenant query; the platform version passes no organization filter. All charts are computed from real rows; nothing is pre-aggregated, which is fine at demo scale and would move to rollup tables at high volume.
+
 ### Event ingestion
 - Customers send `POST /api/v1/events` with `Authorization: Bearer <api key>`. The organization comes from the key, never from the request body.
 - `event_name` must match `^[a-z0-9][a-z0-9._-]{0,99}$`; `payload` must be a JSON object. The whole body is limited to 256 KB.
@@ -166,14 +177,15 @@ A request for an organization the user does not belong to returns 404 rather tha
 - **One queue, Postgres as state.** RabbitMQ carries only event IDs. Executions and action runs live in Postgres, which is the source of truth, so action-level work needs no second queue and no second outbox.
 - **Manual acknowledgements and prefetch:** a message is acked only after its event is fully processed. Prefetch 10 and 10 consumer goroutines bound the work in flight.
 - **At-least-once delivery, idempotent processing.** A crash after publishing but before marking, or after processing but before acking, delivers an event again. `UNIQUE (event_id, workflow_id)` on executions and per-action status mean a redelivery creates nothing new and only re-runs actions that never finished. Webhooks carry an `Eventra-Delivery-Id` header so receivers can drop duplicates.
-- **Failure handling:** a processing error requeues the message once; a second failure sends it to the `eventra.events.dead` dead-letter queue, so a poison message cannot loop forever. Malformed messages go straight there. A failing action (for example a webhook returning 503) is not a processing error: it is recorded and retried as described below, and the message is acked.
+- **Failure handling:** a processing error requeues the message once; a second failure sends it to the `eventra.events.dead` dead-letter queue, so a poison message cannot loop forever. Malformed messages go straight there. A failing action (for example a webhook returning 503) is not a processing error: it is recorded and retried as described below, and the message is acked. Known limitation: the broker's `redelivered` flag is also set when a worker shuts down or crashes holding a message, so that message then gets no second chance after one more failure. A per-message attempt counter (for example a quorum queue's delivery count) would fix this.
 - **Webhooks:** `POST` with a 10-second timeout, redirects are not followed, any 2xx is success. Error messages drop the URL, because customer URLs can contain secrets.
 - **Email:** plain-text SMTP with a 10-second deadline; the subject is RFC 2047 encoded so non-ASCII subjects survive.
 - **Graceful shutdown:** on SIGTERM the worker stops consuming, lets in-flight events finish for up to 30 seconds, then closes connections. If the RabbitMQ connection drops, the worker exits with an error and relies on the process manager to restart it; unacked messages are redelivered.
 - **Reading results:** `GET /api/v1/orgs/{orgID}/executions` lists executions newest first with cursor pagination and `status` and `event_id` filters. `GET /api/v1/orgs/{orgID}/executions/{id}` returns one execution with its action runs, including attempts and the last error. Both are scoped to the verified organization, so another organization's execution is a 404.
 - **Retries:** an action that fails for a temporary reason (network error, timeout, 408, 425, 429 or 5xx) is retried up to 5 attempts, waiting 2, 4, 8 and 16 seconds with ±20% jitter so many failures do not retry in lockstep. Permanent failures (other 4xx, a redirect, invalid config, an SMTP 5xx reply) fail at once. Retries are scheduled in Postgres with `next_attempt_at`, not in RabbitMQ, so retry state lives next to the rest of the action state and survives restarts.
-- **Claiming with leases:** every attempt, first or retry, starts by claiming the action run with `FOR UPDATE SKIP LOCKED`, setting it to `running` with `locked_until` two minutes ahead. An attempt is capped at 30 seconds, so a live worker always finishes inside its lease. If a worker dies, the lease expires and the retry loop reclaims the action and redoes the same attempt number. Recording a result requires the attempt number to still match, so a worker that lost its lease cannot overwrite the new owner's result.
+- **Claiming with leases:** every attempt, first or retry, starts by claiming the action run with `FOR UPDATE SKIP LOCKED`, setting it to `running` with `locked_until` two minutes ahead. An attempt is capped at 30 seconds, and a worker claims at most 10 actions at a time (the number it runs in parallel), so every claimed action starts right away and finishes inside its lease. Claiming more than that would let leases expire while actions wait for a free slot, and another worker would run them a second time. If a worker dies, the lease expires and the retry loop reclaims the action and redoes the same attempt number. Recording a result requires the attempt number to still match, so a worker that lost its lease cannot overwrite the new owner's result.
 - **Attempt history:** every finished attempt is a row in `action_attempts` with its status, error and timing, written in the same transaction as the action run update.
+- **Closing an execution:** the transaction that records an action's final result first locks the execution row, then marks the execution succeeded or failed if no actions are left. Doing both in one transaction means a crash cannot leave an execution `running` forever, and the lock stops two actions finishing at the same moment from each assuming the other is still running.
 - **Manual retry:** `POST /api/v1/orgs/{orgID}/executions/{id}/retry` (owners only) reopens a failed execution and gives its failed actions 5 more attempts. Succeeded actions never run again. Anything other than a failed execution returns 409.
 
 ## 5. Local infrastructure
@@ -182,7 +194,7 @@ A request for an organization the user does not belong to returns 404 rather tha
 
 ## 6. Frontend
 
-React + TypeScript (strict) + Vite + Tailwind CSS. In development, Vite proxies `/api`, `/healthz` and `/readyz` to the Go API, so the browser sees a single origin. This lets session cookies use `SameSite` without any CORS configuration.
+React + TypeScript (strict) + Vite + Tailwind CSS, dark theme, Recharts for charts and lucide-react for icons. Client users land on their organization's overview; platform admins land on `/admin`. The overview and admin pages poll their stats endpoint every 5 seconds. In development, Vite proxies `/api`, `/healthz` and `/readyz` to the Go API, so the browser sees a single origin. This lets session cookies use `SameSite` without any CORS configuration.
 
 ## 7. Testing
 

@@ -81,7 +81,9 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | Workflow list, editor, version history | ✅ form-based editor with rollback |
 | Executions, action status | ✅ live updates while running |
 | Attempt history, manual retry | ✅ |
-| Analytics | ✂️ a few counts and one chart |
+| Analytics | ✅ live charts per organization: runs over time, success rate, runs by workflow, retry outcomes, top failing actions |
+| Platform admin dashboard | ✅ read-only, all companies: totals, runs over time, runs by company, company table |
+| Dark theme | ✅ |
 | Organization settings | ✂️ rename and list members |
 
 ## Phase 7: Rate limiting and observability ⏳
@@ -117,3 +119,4 @@ Legend: ✅ done · 🚧 in progress · ⏳ not started · ✂️ simplified · 
 | 2026-12-14 | Phase 4: worker process, outbox publisher, RabbitMQ consumer, webhook and email execution |
 | 2026-12-15 | Dashboard: auth, events, workflows, executions, API keys; executions read API |
 | 2026-12-15 | Phase 5: retries with backoff, leases, attempt history, manual retry |
+| 2026-12-15 | Demo seed for 6 companies with live traffic; stats API; platform admin; dark theme with charts |

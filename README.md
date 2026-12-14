@@ -74,6 +74,18 @@ curl localhost:8080/healthz   # liveness: the process is up
 curl localhost:8080/readyz    # readiness: the database is reachable
 ```
 
+### Demo data
+
+With the API and worker running, `make seed` creates six companies with workflows, API keys and events through the real API. It then keeps a demo webhook receiver running and sends one live event every 2 seconds, so the dashboards keep moving. Stop it with Ctrl+C; run it again any time.
+
+| Login | Password | Sees |
+|---|---|---|
+| `admin@eventra.dev` | `admin-password-123` | Platform admin: every company, read-only |
+| `demo@eventra.dev` | `demo-password-123` | Acme Shop |
+| `owner@zenpay.test`, `owner@trackfast.test`, `owner@medibook.test`, `owner@learnly.test`, `owner@streamline.test` | `demo-password-123` | Their own company only |
+
+These are local demo credentials only. `make reset` wipes all data.
+
 Local service UIs:
 
 | Service | URL |
@@ -94,7 +106,7 @@ Run `make` to list every command.
 | `make dev` | Start the infrastructure, then run the API |
 | `make run-api` | Run the API with settings from `.env` |
 | `make run-worker` | Run the worker (outbox publisher and event consumer) |
-| `make seed` | Create demo data (login `demo@eventra.dev` / `demo-password-123`) through the running API and worker |
+| `make seed` | Create 6 demo companies and a platform admin through the running API and worker, then keep sending live demo traffic |
 | `make web` | Run the frontend dev server |
 | `make test` | Run Go tests with the race detector |
 | `make check` | Formatting, vet, sqlc diff, tests, build, frontend lint and typecheck |
