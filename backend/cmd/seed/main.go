@@ -11,7 +11,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -25,12 +25,13 @@ import (
 )
 
 const (
-	demoPassword  = "demo-password-123"
-	adminEmail    = "admin@eventra.dev"
-	adminPassword = "admin-password-123"
-	settleLimit   = 3 * time.Minute
-	minRate       = 500 * time.Millisecond
-	liveKeyName   = "Live demo traffic"
+	demoPassword         = "demo-password-123"
+	adminEmail           = "admin@eventra.dev"
+	defaultAdminPassword = "admin-password-123"
+	minAdminPassword     = 12
+	settleLimit          = 3 * time.Minute
+	minRate              = 500 * time.Millisecond
+	liveKeyName          = "Live demo traffic"
 )
 
 func main() {
@@ -50,6 +51,13 @@ func main() {
 		os.Exit(2)
 	}
 
+	password, err := adminPassword(os.Getenv("APP_ENV"), os.Getenv("SEED_ADMIN_PASSWORD"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "seed error:", err)
+		os.Exit(2)
+	}
+	opts.adminPassword = password
+
 	if err := run(opts); err != nil {
 		fmt.Fprintln(os.Stderr, "seed error:", err)
 		os.Exit(1)
@@ -57,11 +65,25 @@ func main() {
 }
 
 type options struct {
-	apiURL    string
-	hooksAddr string
-	hooksURL  string
-	live      bool
-	rate      time.Duration
+	apiURL        string
+	hooksAddr     string
+	hooksURL      string
+	live          bool
+	rate          time.Duration
+	adminPassword string
+}
+
+func adminPassword(appEnv, configured string) (string, error) {
+	if appEnv != "production" {
+		if configured == "" {
+			return defaultAdminPassword, nil
+		}
+		return configured, nil
+	}
+	if configured == defaultAdminPassword || len(configured) < minAdminPassword {
+		return "", fmt.Errorf("SEED_ADMIN_PASSWORD must be set to a private password of at least %d characters in production", minAdminPassword)
+	}
+	return configured, nil
 }
 
 func run(opts options) error {
@@ -79,25 +101,19 @@ func run(opts options) error {
 	go func() { serverErr <- server.Serve(listener) }()
 	defer server.Close()
 
-	probe, err := newClient(apiURL)
-	if err != nil {
-		return err
-	}
+	probe := newClient(apiURL)
 	if err := probe.ready(ctx); err != nil {
 		return fmt.Errorf("the API is not reachable at %s (run make run-api and make run-worker first): %w", apiURL, err)
 	}
 
-	if err := createAdmin(ctx, os.Getenv("DATABASE_URL")); err != nil {
+	if err := createAdmin(ctx, os.Getenv("DATABASE_URL"), opts.adminPassword); err != nil {
 		return err
 	}
 	fmt.Printf("Platform admin ready: %s\n", adminEmail)
 
-	admin, err := newClient(apiURL)
-	if err != nil {
-		return err
-	}
+	admin := newClient(apiURL)
 	if _, _, err := call[json.RawMessage](ctx, admin, http.MethodPost, "/api/v1/auth/login", map[string]string{
-		"email": adminEmail, "password": adminPassword,
+		"email": adminEmail, "password": opts.adminPassword,
 	}, nil); err != nil {
 		return fmt.Errorf("log in as platform admin: %w", err)
 	}
@@ -147,8 +163,12 @@ func run(opts options) error {
 func printSummary(opts options) {
 	fmt.Println()
 	fmt.Println("Demo data is ready.")
+	shownPassword := "the SEED_ADMIN_PASSWORD you set"
+	if opts.adminPassword == defaultAdminPassword {
+		shownPassword = defaultAdminPassword
+	}
 	fmt.Println("  Dashboard:  http://localhost:5173")
-	fmt.Printf("  Admin:      %s / %s (sees every company)\n", adminEmail, adminPassword)
+	fmt.Printf("  Admin:      %s / %s (sees every company)\n", adminEmail, shownPassword)
 	fmt.Println("  Companies:  each owner below logs in with", demoPassword)
 	for _, c := range companies("") {
 		fmt.Printf("              %-26s %s\n", c.email, c.name)
@@ -164,7 +184,7 @@ func printSummary(opts options) {
 	fmt.Printf("Keeping the demo webhook receiver running on %s. Press Ctrl+C to stop.\n", opts.hooksAddr)
 }
 
-func createAdmin(ctx context.Context, databaseURL string) error {
+func createAdmin(ctx context.Context, databaseURL, password string) error {
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is not set; run the seed with make seed so it reads .env")
 	}
@@ -174,7 +194,7 @@ func createAdmin(ctx context.Context, databaseURL string) error {
 	}
 	defer conn.Close(ctx)
 
-	hash, err := auth.HashPassword(adminPassword)
+	hash, err := auth.HashPassword(password)
 	if err != nil {
 		return err
 	}
@@ -253,8 +273,8 @@ var routes = map[string]behavior{
 	"/streamline/analytics":   healthy,
 }
 
-func webhook(url string) action {
-	return action{Type: "webhook", Config: map[string]any{"url": url}}
+func webhook(target string) action {
+	return action{Type: "webhook", Config: map[string]any{"url": target}}
 }
 
 func email(to, subject string) action {
@@ -451,10 +471,7 @@ type eventList struct {
 }
 
 func setupCompany(ctx context.Context, apiURL string, c company) (tenant, bool, error) {
-	api, err := newClient(apiURL)
-	if err != nil {
-		return tenant{}, false, err
-	}
+	api := newClient(apiURL)
 
 	_, status, err := call[json.RawMessage](ctx, api, http.MethodPost, "/api/v1/auth/register", map[string]string{
 		"email": c.email, "password": demoPassword, "organization_name": c.name,
@@ -603,10 +620,7 @@ func sendEvent(ctx context.Context, api *client, key string, e event) error {
 }
 
 func sendLiveTraffic(ctx context.Context, apiURL string, tenants []tenant, rate time.Duration) {
-	api, err := newClient(apiURL)
-	if err != nil {
-		return
-	}
+	api := newClient(apiURL)
 	ticker := time.NewTicker(rate)
 	defer ticker.Stop()
 	for {
@@ -676,12 +690,31 @@ type client struct {
 	http *http.Client
 }
 
-func newClient(base string) (*client, error) {
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		return nil, err
-	}
-	return &client{base: base, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}}, nil
+type sessionJar struct {
+	mu      sync.Mutex
+	cookies []*http.Cookie
+}
+
+func (j *sessionJar) SetCookies(_ *url.URL, cookies []*http.Cookie) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.cookies = cookies
+}
+
+func (j *sessionJar) Cookies(_ *url.URL) []*http.Cookie {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.cookies
+}
+
+func newClient(base string) *client {
+	return &client{base: base, http: &http.Client{
+		Jar:     &sessionJar{},
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}}
 }
 
 func (c *client) ready(ctx context.Context) error {
