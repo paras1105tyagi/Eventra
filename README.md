@@ -2,11 +2,9 @@
 
 Eventra is a multi-tenant event ingestion and workflow automation platform.
 
-Companies send their application events (for example `order.placed`) to Eventra's REST API using an API key. Eventra stores each event durably, finds the workflows the company has configured for that event, and runs their actions asynchronously: webhooks, emails, Slack messages and delays. Every action is tracked, retried on failure according to the workflow's retry policy, and visible in a dashboard.
+Companies send their application events (for example `order.created`) to Eventra's REST API using an API key. Eventra stores each event durably, finds the workflows the company has configured for that event, and runs their actions asynchronously: webhooks and emails. Every action is tracked, retried with exponential backoff when it fails, and visible in a dashboard with live charts. A platform admin view shows the health of every company at once.
 
 Eventra is business-domain agnostic: it orchestrates and tracks calls to customer systems, it does not implement their business logic.
-
-> Status: in development. See [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) for what is built so far.
 
 ## Tech stack
 
@@ -38,7 +36,7 @@ Eventra/
 ├── frontend/                 React dashboard
 │   └── e2e/                  Playwright end-to-end tests
 ├── loadtest/                 k6 load test for event ingestion
-├── docs/API.md               HTTP API reference
+├── docs/                     HLD, LLD and API reference
 ├── infrastructure/
 │   ├── docker-compose.yml    Postgres, Redis, RabbitMQ, Mailpit, Adminer, Prometheus, Grafana
 │   ├── prometheus/           scrape config for the API and worker
@@ -183,5 +181,6 @@ What this shows:
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): system and data model diagrams, module boundaries and key decisions
+- [docs/HLD.md](docs/HLD.md): high-level design: requirements, architecture, flows, trade-offs, scaling
+- [docs/LLD.md](docs/LLD.md): low-level design: code structure, schema, state machines, core algorithms
 - [docs/API.md](docs/API.md): every endpoint, authentication, errors and webhook deliveries
-- [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md): roadmap, scope and status
