@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHashPasswordAndVerify(t *testing.T) {
@@ -72,5 +73,33 @@ func TestVerifyPasswordRejectsMalformedHash(t *testing.T) {
 				t.Errorf("error = %v, want ErrInvalidHash", err)
 			}
 		})
+	}
+}
+
+func TestPasswordHashingIsLimited(t *testing.T) {
+	for range cap(hashSlots) {
+		hashSlots <- struct{}{}
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := HashPassword("correct horse battery staple")
+		done <- err
+	}()
+
+	select {
+	case <-done:
+		t.Error("hashing ran while every slot was busy, want it to wait")
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	for range cap(hashSlots) {
+		<-hashSlots
+	}
+	if err := <-done; err != nil {
+		t.Errorf("HashPassword() returned error after a slot was free: %v", err)
+	}
+	if len(hashSlots) != 0 {
+		t.Errorf("%d slots still held, want 0", len(hashSlots))
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -29,6 +30,14 @@ var defaultParams = argonParams{
 
 var ErrInvalidHash = errors.New("invalid password hash format")
 
+var hashSlots = make(chan struct{}, min(runtime.GOMAXPROCS(0), 8))
+
+func deriveKey(password string, salt []byte, p argonParams) []byte {
+	hashSlots <- struct{}{}
+	defer func() { <-hashSlots }()
+	return argon2.IDKey([]byte(password), salt, p.iterations, p.memory, p.parallelism, p.keyLength)
+}
+
 func HashPassword(password string) (string, error) {
 	p := defaultParams
 
@@ -37,7 +46,7 @@ func HashPassword(password string) (string, error) {
 		return "", fmt.Errorf("generate salt: %w", err)
 	}
 
-	key := argon2.IDKey([]byte(password), salt, p.iterations, p.memory, p.parallelism, p.keyLength)
+	key := deriveKey(password, salt, p)
 
 	encoded := fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version,
@@ -54,7 +63,7 @@ func VerifyPassword(password, encodedHash string) (bool, error) {
 		return false, err
 	}
 
-	actualKey := argon2.IDKey([]byte(password), salt, p.iterations, p.memory, p.parallelism, p.keyLength)
+	actualKey := deriveKey(password, salt, p)
 
 	return subtle.ConstantTimeCompare(actualKey, expectedKey) == 1, nil
 }
