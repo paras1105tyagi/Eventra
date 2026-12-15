@@ -2,11 +2,12 @@
 export
 
 COMPOSE := docker compose -f infrastructure/docker-compose.yml --env-file .env
+PROD := env -i PATH="$$PATH" HOME="$$HOME" docker compose -f infrastructure/docker-compose.prod.yml --env-file .env.prod
 GOOSE := cd backend && go tool goose -dir migrations postgres "$(DATABASE_URL)"
 
 .DEFAULT_GOAL := help
 
-.PHONY: help env up down reset ps logs run-api run-worker seed test e2e load-test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web
+.PHONY: help env up down reset ps logs run-api run-worker seed test e2e load-test build check dev migrate-up migrate-down migrate-status migrate-create sqlc web prod-env prod-up prod-down prod-ps prod-logs prod-backup
 
 help: ## List available commands
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -79,3 +80,29 @@ sqlc: ## Generate Go code from SQL queries
 
 web: ## Run the frontend dev server on http://localhost:5173
 	cd frontend && npm run dev
+
+prod-env: ## Create .env.prod with random passwords (make prod-env DOMAIN=your-name.duckdns.org)
+	@test -n "$(DOMAIN)" || (echo "usage: make prod-env DOMAIN=your-name.duckdns.org" && exit 1)
+	@test ! -e .env.prod || (echo ".env.prod already exists, leaving it untouched" && exit 1)
+	@umask 077 && while IFS='=' read -r key value; do \
+		case "$$key" in DOMAIN) value="$(DOMAIN)" ;; esac; \
+		case "$$value" in GENERATE) value=$$(openssl rand -hex 24) || exit 1 ;; esac; \
+		printf '%s=%s\n' "$$key" "$$value"; \
+	done < .env.prod.example > .env.prod
+	@echo "created .env.prod with random passwords"
+
+prod-up: ## Build and start the whole production stack (server)
+	$(PROD) up -d --build --wait --wait-timeout 300
+
+prod-down: ## Stop the production stack (data volumes are kept)
+	$(PROD) down
+
+prod-ps: ## Show production container status
+	$(PROD) ps -a
+
+prod-logs: ## Follow production logs (make prod-logs s=api for one service)
+	$(PROD) logs -f --tail 100 $(s)
+
+prod-backup: ## Save a compressed database backup into backups/
+	@mkdir -p backups && umask 077 && f=backups/eventra-$$(date +%Y%m%d-%H%M%S).dump && \
+		$(PROD) exec -T postgres pg_dump -U eventra -Fc eventra > $$f && echo "saved $$f" || (rm -f $$f; exit 1)

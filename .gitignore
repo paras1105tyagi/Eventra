@@ -1,6 +1,7 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 /backend/bin/
 *.test
@@ -23,3 +24,5 @@ npm-debug.log*
 .DS_Store
 
 .claude/settings.local.json
+
+/backups/

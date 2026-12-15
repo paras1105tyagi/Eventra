@@ -1,0 +1,10 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: eventra-api
+    static_configs:
+      - targets: ["api:9464"]
+  - job_name: eventra-worker
+    static_configs:
+      - targets: ["worker:9465"]
