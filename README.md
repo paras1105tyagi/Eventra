@@ -111,7 +111,7 @@ Local service UIs:
 | Mailpit inbox | http://localhost:8025 |
 | Adminer (database browser) | http://localhost:8081 |
 | Grafana (Eventra overview dashboard) | http://localhost:3000 |
-| Prometheus | http://localhost:9090 |
+| Prometheus | http://localhost:9091 |
 
 Grafana opens the Eventra dashboard without a login; sign in as `admin` with `GRAFANA_ADMIN_PASSWORD` to edit it. It shows data once the API and worker are running: ingest rate, 429s, latency by route, response codes, action outcomes and durations, outbox throughput and retention deletes.
 
