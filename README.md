@@ -36,9 +36,11 @@ Eventra/
 ├── frontend/                 React dashboard
 │   └── e2e/                  Playwright end-to-end tests
 ├── loadtest/                 k6 load test for event ingestion
-├── docs/                     HLD, LLD and API reference
+├── docs/                     HLD, LLD, API reference and deployment guide
 ├── infrastructure/
 │   ├── docker-compose.yml    Postgres, Redis, RabbitMQ, Mailpit, Adminer, Prometheus, Grafana
+│   ├── docker-compose.prod.yml  the whole system on one server
+│   ├── caddy/                HTTPS and routing in production
 │   ├── prometheus/           scrape config for the API and worker
 │   └── grafana/              provisioned data source and the Eventra dashboard
 ├── .github/workflows/ci.yml
@@ -131,6 +133,7 @@ Run `make` to list every command.
 | `make check` | Formatting, vet, sqlc diff, tests, build, frontend lint and typecheck |
 | `make build` | Build the API and worker binaries and the frontend bundle |
 | `make migrate-up` / `migrate-down` / `migrate-status` | Manage database migrations |
+| `make prod-env` / `prod-up` / `prod-down` / `prod-ps` / `prod-logs` / `prod-backup` | Run the production stack on a server (see docs/DEPLOY.md) |
 | `make migrate-create name=...` | Create a new migration file |
 | `make sqlc` | Regenerate Go code from SQL queries |
 
@@ -142,17 +145,19 @@ Settings are read from environment variables. For local development they live in
 
 | Variable | Default | Description |
 |---|---|---|
-| `APP_ENV` | `development` | `development` (text logs) or `production` (JSON logs) |
+| `APP_ENV` | `development` | `development` (text logs) or `production` (JSON logs, secure cookies, webhooks to internal addresses blocked) |
 | `HTTP_ADDR` | `:8080` | Address the API listens on |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `DATABASE_URL` | required | PostgreSQL connection string |
 | `REDIS_URL` | required by the API | Redis connection string, used for rate limiting |
 | `RABBITMQ_URL` | required by the worker | RabbitMQ connection string |
+| `WEBHOOK_ALLOWED_HOSTS` | none | Comma-separated `host:port` list the worker may call in production even though it is internal |
 | `SMTP_HOST` / `SMTP_PORT` | `localhost` / `1025` | SMTP server the worker sends email through (Mailpit locally) |
 | `EMAIL_FROM` | `no-reply@eventra.local` | Sender address for workflow emails |
 | `EVENT_RETENTION_DAYS` | `7` | The worker deletes events older than this, with everything they produced, every hour |
 | `EVENT_RATE_LIMIT_PER_SECOND` | `20` | Events each organization may send per second, on average |
 | `EVENT_RATE_LIMIT_BURST` | `100` | Events an organization may send at once before the per-second limit applies |
+| `SEED_ADMIN_PASSWORD` | `admin-password-123` | Password `make seed` gives the platform admin; required and must be private in production |
 | `API_METRICS_ADDR` / `WORKER_METRICS_ADDR` | `:9464` / `:9465` | Internal addresses serving Prometheus `/metrics`; keep them off the public internet |
 
 ## Load test
@@ -178,9 +183,14 @@ What this shows:
 - The worker is the bottleneck, by design: it is decoupled by RabbitMQ, so a burst builds a queue instead of slowing the API, and the queue drains afterwards. Running more worker processes raises the delivery rate.
 - The rate limiter is exact under load and its 429s cost about as much as an accepted event.
 
+## Deployment
+
+The whole system runs on one server with `make prod-env DOMAIN=...` and `make prod-up`. [docs/DEPLOY.md](docs/DEPLOY.md) is a step-by-step guide for an Oracle Always Free VM.
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): system and data model diagrams, module boundaries and key decisions
 - [docs/HLD.md](docs/HLD.md): high-level design: requirements, architecture, flows, trade-offs, scaling
 - [docs/LLD.md](docs/LLD.md): low-level design: code structure, schema, state machines, core algorithms
 - [docs/API.md](docs/API.md): every endpoint, authentication, errors and webhook deliveries
+- [docs/DEPLOY.md](docs/DEPLOY.md): deploying to a server, HTTPS, backups and updates

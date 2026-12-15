@@ -278,7 +278,7 @@ They are separate so a database outage makes the instance stop receiving traffic
 - Timestamps are stored in UTC.
 
 ### Authentication
-- **Passwords:** Argon2id (m=19 MiB, t=2, p=1) with a random salt, stored in PHC format and compared in constant time.
+- **Passwords:** Argon2id (m=19 MiB, t=2, p=1) with a random salt, stored in PHC format and compared in constant time. At most 8 hashes run at once (fewer on smaller machines) and the rest wait, because each one needs 19 MiB: without the cap, a few hundred simultaneous logins ran the API out of memory.
 - **Sessions:** server-side, chosen over JWT so logout and revocation take effect immediately. Login creates a random 32-byte token; the browser keeps it in a cookie and the `sessions` table stores only its SHA-256 hash, with a 7-day expiry.
 - **Cookie:** `HttpOnly`, `SameSite=Lax`, `Path=/`, and `Secure` in production.
 - **Login:** a wrong password and an unknown email return the same error, and an unknown email still runs Argon2id against a dummy hash so response times match. Login always issues a new token and revokes the browser's previous session (session fixation).
@@ -322,7 +322,7 @@ Eventra's own operators need to see every company; client users never do. This i
 - **Archive** instead of delete: an archived workflow is hidden and never runs, but its versions stay for execution history.
 - **Action registry:** each action type validates and normalizes its own config behind an `Action` interface. Phase 4 adds execution to the same types, so a new action type is one new file.
 - Only owners can create, edit, enable, archive or roll back workflows; members can view them.
-- **Known gap:** webhook URLs are not checked against private or internal addresses (SSRF). A production deployment should block them when sending.
+- **SSRF protection:** with `APP_ENV=production` the worker refuses webhooks to private, loopback, link-local (including cloud metadata) and other reserved addresses. The check runs on the resolved IP at connection time, so a public name pointing at an internal address is caught too. `WEBHOOK_ALLOWED_HOSTS` lists exact `host:port` exceptions, used for the demo receiver. A refused address is a permanent failure, so it is not retried. Local development allows every address.
 
 ### Worker and reliability
 - **Separate process.** `cmd/worker` runs the outbox publisher and the event consumer, so slow webhooks never affect API latency, and the two can scale independently.
@@ -351,6 +351,10 @@ Eventra's own operators need to see every company; client users never do. This i
 ## 5. Local infrastructure
 
 `infrastructure/docker-compose.yml` runs Postgres 18, Redis 8, RabbitMQ 4 (with management UI), Mailpit, Adminer, Prometheus and Grafana. Every service has a healthcheck, data lives in named volumes, and all ports bind to `127.0.0.1` only. The API and frontend run directly on the host.
+
+### Production
+
+`infrastructure/docker-compose.prod.yml` runs the whole system on one server, including the API, worker, migrations and demo traffic as containers. Caddy is the only public entry point: it terminates HTTPS, serves the built frontend and forwards `/api` and `/grafana`, so the browser still sees one origin. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## 6. Frontend
 

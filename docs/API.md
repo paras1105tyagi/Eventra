@@ -70,7 +70,7 @@ A webhook action sends `POST` to the configured URL with `Content-Type: applicat
 { "event_id": "0193f7a1-…", "event_name": "order.created", "payload": { "order_id": 1001 }, "received_at": "2026-12-15T10:00:00Z" }
 ```
 
-Any 2xx is success. Anything else, or no answer within 10 seconds, is retried with exponential backoff, up to 5 attempts.
+Any 2xx is success. Network errors, no answer within 10 seconds, and 408, 425, 429 or 5xx are retried with exponential backoff, up to 5 attempts. Any other status, including redirects, fails at once. In production, URLs that resolve to a private or internal address are refused and fail at once.
 
 ---
 

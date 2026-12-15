@@ -121,6 +121,8 @@ A retry loop runs every second in the worker. It claims action runs whose retry 
 - Session cookies are HttpOnly and SameSite=Lax (Secure in production).
 - Platform admin is a database-only flag; admin endpoints return 404 to everyone else and expose aggregates only.
 - Metrics are served on internal ports, not the public API.
+- In production, webhooks to private or internal addresses are refused when connecting (SSRF protection).
+- Password hashing is capped to a few at a time, so a login flood slows logins instead of exhausting memory.
 
 ## 9. Scaling further
 1. More API and worker instances: no code changes needed.
@@ -131,4 +133,5 @@ A retry loop runs every second in the worker. It claims action runs whose retry 
 ## 10. Known limitations
 - Stats queries count live rows; fine at demo scale, not at millions of events per day.
 - If the worker is killed while processing, the requeued message counts as "redelivered", so one more failure sends it straight to the dead-letter queue.
+- Login and sign-up have no per-IP rate limit.
 - No tracing; logs carry request IDs instead.
