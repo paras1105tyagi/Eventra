@@ -102,6 +102,9 @@ func (w Webhook) Execute(ctx context.Context, config json.RawMessage, delivery D
 
 	resp, err := client.Do(req)
 	if err != nil {
+		if errors.Is(err, ErrBlockedAddress) {
+			return Permanent(ErrBlockedAddress)
+		}
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err

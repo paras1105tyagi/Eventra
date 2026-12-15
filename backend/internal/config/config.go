@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -79,11 +80,12 @@ func LoadAPI() (APIConfig, error) {
 
 type WorkerConfig struct {
 	Config
-	RabbitMQURL    string
-	SMTPAddr       string
-	EmailFrom      string
-	MetricsAddr    string
-	EventRetention time.Duration
+	RabbitMQURL         string
+	SMTPAddr            string
+	EmailFrom           string
+	MetricsAddr         string
+	EventRetention      time.Duration
+	WebhookAllowedHosts []string
 }
 
 func LoadWorker() (WorkerConfig, error) {
@@ -116,7 +118,28 @@ func LoadWorker() (WorkerConfig, error) {
 	}
 	cfg.EventRetention = time.Duration(days) * 24 * time.Hour
 
+	cfg.WebhookAllowedHosts, err = parseHostPorts(os.Getenv("WEBHOOK_ALLOWED_HOSTS"))
+	if err != nil {
+		return WorkerConfig{}, fmt.Errorf("invalid WEBHOOK_ALLOWED_HOSTS: %w", err)
+	}
+
 	return cfg, nil
+}
+
+func parseHostPorts(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var hosts []string
+	for item := range strings.SplitSeq(raw, ",") {
+		item = strings.TrimSpace(item)
+		host, port, err := net.SplitHostPort(item)
+		if err != nil || host == "" || port == "" {
+			return nil, fmt.Errorf("%q must look like host:port", item)
+		}
+		hosts = append(hosts, item)
+	}
+	return hosts, nil
 }
 
 func (c Config) IsProduction() bool {

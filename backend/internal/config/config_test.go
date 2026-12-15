@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 )
@@ -88,6 +89,7 @@ func TestLoadWorker(t *testing.T) {
 	t.Setenv("SMTP_PORT", "")
 	t.Setenv("EMAIL_FROM", "")
 	t.Setenv("EVENT_RETENTION_DAYS", "")
+	t.Setenv("WEBHOOK_ALLOWED_HOSTS", "")
 
 	cfg, err := LoadWorker()
 	if err != nil {
@@ -106,6 +108,16 @@ func TestLoadWorker(t *testing.T) {
 		t.Errorf("EventRetention = %v, want 7 days by default", cfg.EventRetention)
 	}
 
+	if cfg.WebhookAllowedHosts != nil {
+		t.Errorf("WebhookAllowedHosts = %v, want none by default", cfg.WebhookAllowedHosts)
+	}
+
+	t.Setenv("WEBHOOK_ALLOWED_HOSTS", "seed:9090, hooks.internal:80")
+	cfg, err = LoadWorker()
+	if want := []string{"seed:9090", "hooks.internal:80"}; err != nil || !slices.Equal(cfg.WebhookAllowedHosts, want) {
+		t.Errorf("WebhookAllowedHosts = %v, %v; want %v", cfg.WebhookAllowedHosts, err, want)
+	}
+
 	t.Setenv("EVENT_RETENTION_DAYS", "30")
 	cfg, err = LoadWorker()
 	if err != nil || cfg.EventRetention != 30*24*time.Hour {
@@ -119,6 +131,7 @@ func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
 		rabbitMQURL string
 		emailFrom   string
 		retention   string
+		hosts       string
 	}{
 		{name: "missing rabbitmq url", rabbitMQURL: "", emailFrom: ""},
 		{name: "email from with display name", rabbitMQURL: "amqp://localhost", emailFrom: "Eventra <a@b.com>"},
@@ -126,6 +139,8 @@ func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
 		{name: "retention not a number", rabbitMQURL: "amqp://localhost", retention: "a week"},
 		{name: "retention zero", rabbitMQURL: "amqp://localhost", retention: "0"},
 		{name: "retention negative", rabbitMQURL: "amqp://localhost", retention: "-3"},
+		{name: "allowed host without a port", rabbitMQURL: "amqp://localhost", hosts: "seed"},
+		{name: "allowed host with an empty item", rabbitMQURL: "amqp://localhost", hosts: "seed:9090,"},
 	}
 
 	for _, tc := range tests {
@@ -134,6 +149,7 @@ func TestLoadWorkerRejectsInvalidValues(t *testing.T) {
 			t.Setenv("RABBITMQ_URL", tc.rabbitMQURL)
 			t.Setenv("EMAIL_FROM", tc.emailFrom)
 			t.Setenv("EVENT_RETENTION_DAYS", tc.retention)
+			t.Setenv("WEBHOOK_ALLOWED_HOSTS", tc.hosts)
 
 			if _, err := LoadWorker(); err == nil {
 				t.Error("LoadWorker() returned no error, want one")

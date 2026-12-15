@@ -55,8 +55,12 @@ func run() error {
 	defer mq.Close()
 	connClosed := mq.NotifyClose()
 
+	webhookClient := actions.NewWebhookClient()
+	if cfg.IsProduction() {
+		webhookClient = actions.NewPublicWebhookClient(cfg.WebhookAllowedHosts)
+	}
 	registry := actions.NewRegistry(
-		actions.Webhook{Client: actions.NewWebhookClient()},
+		actions.Webhook{Client: webhookClient},
 		actions.Email{SMTPAddr: cfg.SMTPAddr, From: cfg.EmailFrom},
 	)
 	processor := executions.NewProcessor(pool, registry, logger)
